@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { api, ApiError, type Workspace } from "../api";
+import LetterboxdUsers from "./LetterboxdUsers";
 import WorkspaceSettings from "./WorkspaceSettings";
 
 export default function WorkspacePage() {
@@ -39,6 +40,7 @@ export default function WorkspacePage() {
         </button>
       </div>
       <p className="muted">Your role: {workspace.role}</p>
+      <LetterboxdUsers workspace={workspace} />
       <p className="muted">Actions and the feed will show up here.</p>
 
       {settingsOpen && (

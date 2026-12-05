@@ -28,5 +28,7 @@ need hot data.
   strictly required.
 - **Identity**: cached records are keyed by the remote id (for Letterboxd the Letterboxd id), so they
   are shared across Workspaces. Cached data is not owned by a Workspace.
-- **Open question**: concrete TTL values and cleanup of unused cache entries; to be specified when
+- **TTLs defined so far**:
+  - Letterboxd member profile (display snapshot: username, display name, avatar URL): **7 days**.
+- **Open question**: further TTL values and cleanup of unused cache entries; to be specified when
   each data kind is first implemented.

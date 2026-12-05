@@ -18,6 +18,13 @@ export interface Member {
   role: Role;
 }
 
+export interface LetterboxdUser {
+  id: string; // Letterboxd id
+  username: string;
+  display_name: string;
+  avatar_url: string | null;
+}
+
 export class ApiError extends Error {
   constructor(
     public status: number,
@@ -69,4 +76,20 @@ export const api = {
     request<void>("PATCH", `/api/workspaces/${id}/members/${userId}`, { role }),
   removeMember: (id: string, userId: string) =>
     request<void>("DELETE", `/api/workspaces/${id}/members/${userId}`),
+
+  letterboxdUsers: (id: string) =>
+    request<LetterboxdUser[]>("GET", `/api/workspaces/${id}/letterboxd-users`),
+  searchLetterboxdUsers: (id: string, q: string) =>
+    request<LetterboxdUser[]>(
+      "GET",
+      `/api/workspaces/${id}/letterboxd-users/search?q=${encodeURIComponent(q)}`,
+    ),
+  resolveLetterboxdUser: (id: string, url: string) =>
+    request<LetterboxdUser>("POST", `/api/workspaces/${id}/letterboxd-users/resolve`, { url }),
+  addLetterboxdUser: (id: string, letterboxdId: string) =>
+    request<LetterboxdUser>("POST", `/api/workspaces/${id}/letterboxd-users`, {
+      letterboxd_id: letterboxdId,
+    }),
+  removeLetterboxdUser: (id: string, letterboxdId: string) =>
+    request<void>("DELETE", `/api/workspaces/${id}/letterboxd-users/${letterboxdId}`),
 };

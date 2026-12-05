@@ -45,7 +45,10 @@ async def _clean_db():
     engine = create_async_engine(TEST_DB_URL)
     async with engine.begin() as conn:
         await conn.execute(
-            text("TRUNCATE users, sessions, invites, workspaces, workspace_members CASCADE")
+            text(
+                "TRUNCATE users, sessions, invites, workspaces, workspace_members,"
+                " letterboxd_users CASCADE"
+            )
         )
     await engine.dispose()
 

@@ -10,7 +10,9 @@ watched films, lists, ...) the Workspace's actions work with.
 - The same Letterboxd user may be added to any number of Workspaces.
 - Within one Workspace, a Letterboxd user appears at most once.
 - Besides the id, a display snapshot (username, display name, avatar) may be stored for the UI. It
-  is cached data and may be refreshed; the id is authoritative.
+  is cached data and may be refreshed; the id is authoritative. The snapshot is stored once per
+  Letterboxd user (shared across Workspaces, see [caching.md](caching.md)); the Workspace only
+  stores the link. Members of a Workspace can see the list; only Managers can add or remove.
 
 ## Adding a user (assistant)
 
@@ -18,6 +20,10 @@ The UI provides an assistant so that managers never have to know ids. Two ways t
 
 1. **By URL**: the manager pastes a Letterboxd profile URL; the app resolves it to the id.
 2. **By search**: the manager searches by name and picks one of the results.
+
+Accepted URLs: `https://boxd.it/<id>` (the path is the Letterboxd id) and profile URLs
+`https://letterboxd.com/<username>/` (see [letterboxd-api.md](letterboxd-api.md)). Search needs at
+least 2 characters and is only available to Managers (it consumes API quota).
 
 In both cases the resolved user is shown (name, avatar) for confirmation before it is added.
 

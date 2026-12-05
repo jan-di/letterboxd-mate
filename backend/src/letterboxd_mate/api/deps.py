@@ -6,6 +6,7 @@ from fastapi import Cookie, Depends, HTTPException, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..config import Settings
+from ..letterboxd import LetterboxdClient
 from ..models import User, Workspace
 from ..services import auth, workspaces
 
@@ -62,3 +63,15 @@ async def workspace_manager(access: Annotated[WorkspaceAccess, Depends(workspace
 
 AnyMember = Annotated[WorkspaceAccess, Depends(workspace_access)]
 Manager = Annotated[WorkspaceAccess, Depends(workspace_manager)]
+
+
+def letterboxd_client(request: Request) -> LetterboxdClient:
+    client = request.app.state.letterboxd
+    if client is None:
+        raise HTTPException(
+            status.HTTP_503_SERVICE_UNAVAILABLE, "The Letterboxd integration is not configured."
+        )
+    return client
+
+
+Letterboxd = Annotated[LetterboxdClient, Depends(letterboxd_client)]

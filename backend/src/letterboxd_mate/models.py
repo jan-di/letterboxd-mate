@@ -73,3 +73,30 @@ class WorkspaceMember(Base):
     )
     role: Mapped[str] = mapped_column(String(16))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class LetterboxdUser(Base):
+    """Cached profile snapshot of a Letterboxd member, keyed by Letterboxd id and shared across
+    workspaces (docs/spec/caching.md). Not owned by any workspace."""
+
+    __tablename__ = "letterboxd_users"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)  # the Letterboxd id (LID)
+    username: Mapped[str] = mapped_column(String(64))
+    display_name: Mapped[str] = mapped_column(String(200))
+    avatar_url: Mapped[str | None] = mapped_column(String(500))
+    fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class WorkspaceLetterboxdUser(Base):
+    """A Letterboxd user observed by a workspace (docs/spec/letterboxd-users.md)."""
+
+    __tablename__ = "workspace_letterboxd_users"
+
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), primary_key=True
+    )
+    letterboxd_id: Mapped[str] = mapped_column(
+        ForeignKey("letterboxd_users.id", ondelete="RESTRICT"), primary_key=True, index=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

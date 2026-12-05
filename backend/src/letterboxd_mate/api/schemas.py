@@ -90,3 +90,21 @@ class MemberIn(Request):
 
 class MemberRoleIn(Request):
     role: RoleName
+
+
+# --- letterboxd users ------------------------------------------------------------------
+
+
+class LetterboxdUserOut(Response):
+    id: str  # the Letterboxd id
+    username: str
+    display_name: str
+    avatar_url: str | None
+
+
+class LetterboxdUserResolveIn(Request):
+    url: str = Field(min_length=1, max_length=300)
+
+
+class LetterboxdUserAddIn(Request):
+    letterboxd_id: str = Field(min_length=1, max_length=32)

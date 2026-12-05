@@ -25,3 +25,7 @@ form.inline { display: flex; gap: .5rem; }
 form.inline input { flex: 1; }
 dialog.modal { width: min(34rem, 94vw); max-height: 90vh; padding: 1.5rem; border: 1px solid #8884; border-radius: 12px; background: Canvas; color: CanvasText; }
 dialog.modal::backdrop { background: #0006; }
+.avatar { width: 2.2rem; height: 2.2rem; border-radius: 50%; object-fit: cover; flex: none; }
+.avatar.placeholder { display: inline-grid; place-items: center; background: #8883; font-weight: 600; }
+.assistant { display: grid; gap: .75rem; }
+.assistant .list { margin: 0; }
