@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 
 # --- Frontend build -----------------------------------------------------------------------
-FROM node:24-alpine AS frontend
+FROM node:26-alpine AS frontend
 RUN npm install -g pnpm@12
 WORKDIR /frontend
 COPY frontend/package.json frontend/pnpm-lock.yaml ./

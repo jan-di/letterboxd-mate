@@ -86,6 +86,9 @@ docker build -t letterboxd-mate .
 docker run --env-file .env.prod -p 8000:8000 letterboxd-mate
 ```
 
+CI (`.github/workflows/docker.yml`) builds a multi-arch (`linux/amd64`, `linux/arm64`) image and pushes it to
+`ghcr.io/jan-di/letterboxd-mate`: `edge` and `sha-…` for `main`, `1.2.3` / `1.2` for `v*` tags. Pull requests only build.
+
 The app applies pending migrations on startup. The `compose.yaml` Postgres is for development only; in production point `MATE_DATABASE_URL` at your own database.
 Run it behind a TLS-terminating reverse proxy and set `MATE_PUBLIC_URL` to the `https://` address.
 
