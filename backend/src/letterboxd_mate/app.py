@@ -1,0 +1,74 @@
+import asyncio
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+from fastapi import FastAPI, Request
+from fastapi.responses import FileResponse, JSONResponse
+from sqlalchemy import text
+
+from . import migrate
+from .api import routes_auth
+from .api.ratelimit import LoginThrottle
+from .config import Settings, get_settings
+from .db import make_engine, make_sessionmaker, wait_for_db
+
+CSRF_HEADER = "x-mate-csrf"
+SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    settings = settings or get_settings()
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        engine = make_engine(settings.database_url)
+        await wait_for_db(engine)
+        if settings.auto_migrate:
+            # Alembic's env runs its own event loop, so keep it off ours.
+            await asyncio.to_thread(migrate.upgrade, settings.database_url)
+        app.state.engine = engine
+        app.state.sessionmaker = make_sessionmaker(engine)
+        yield
+        await engine.dispose()
+
+    app = FastAPI(title="letterboxd-mate", lifespan=lifespan)
+    app.state.settings = settings
+    app.state.login_throttle = LoginThrottle()
+
+    @app.middleware("http")
+    async def csrf_guard(request: Request, call_next):
+        # Cross-site forms can't set custom headers (and we serve no CORS), so requiring one on
+        # state-changing API calls blocks CSRF on top of SameSite=Lax cookies.
+        if (
+            request.url.path.startswith("/api/")
+            and request.method not in SAFE_METHODS
+            and request.headers.get(CSRF_HEADER) != "1"
+        ):
+            return JSONResponse({"detail": "Missing CSRF header"}, status_code=403)
+        return await call_next(request)
+
+    @app.get("/api/health", tags=["meta"])
+    async def health(request: Request):
+        async with request.app.state.sessionmaker() as db:
+            await db.execute(text("SELECT 1"))
+        return {"status": "ok"}
+
+    app.include_router(routes_auth.router)
+    _mount_frontend(app, settings.static_dir)
+    return app
+
+
+def _mount_frontend(app: FastAPI, static_dir: Path | None) -> None:
+    """Serve the built SPA, falling back to index.html for client-side routes."""
+    if static_dir is None or not (static_dir / "index.html").is_file():
+        return
+    root = static_dir.resolve()
+
+    @app.get("/{path:path}", include_in_schema=False)
+    async def spa(path: str):
+        if path.startswith("api/"):
+            return JSONResponse({"detail": "Not found"}, status_code=404)
+        candidate = (root / path).resolve()
+        if path and candidate.is_file() and candidate.is_relative_to(root):
+            return FileResponse(candidate)
+        return FileResponse(root / "index.html")

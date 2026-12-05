@@ -1,0 +1,11 @@
+{
+  "VsCodeTaskButtons.showCounter": false,
+  "VsCodeTaskButtons.tasks": [
+    {
+      "label": "▶ Start Dev",
+      "task": "Start all Dev Services",
+      "tooltip": "Start Postgres + backend + frontend"
+    }
+  ],
+  "python.defaultInterpreterPath": "${workspaceFolder}/backend/.venv/bin/python",
+}

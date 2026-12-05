@@ -1,0 +1,17 @@
+# Local development: Postgres only. Data is bind-mounted under docker/data/ (gitignored);
+# any tracked mount configs would live in docker/. Run the backend/frontend on the host (see README).
+services:
+  db:
+    image: postgres:19-alpine
+    environment:
+      POSTGRES_USER: mate
+      POSTGRES_PASSWORD: mate
+      POSTGRES_DB: mate
+    ports:
+      - "5432:5432"
+    volumes:
+      - ./docker/data/postgres:/var/lib/postgresql  # PG 18+ image layout: mount the parent dir
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mate"]
+      interval: 5s
+      retries: 10

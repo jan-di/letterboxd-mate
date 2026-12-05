@@ -1,0 +1,48 @@
+"""Static settings, read from MATE_* environment variables (and a local .env file)."""
+
+from functools import lru_cache
+from pathlib import Path
+
+from pydantic import SecretStr, field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_prefix="MATE_", env_file=".env", extra="ignore")
+
+    database_url: str
+    # Externally visible base URL; used for invite links and the cookie Secure flag.
+    public_url: str = "http://localhost:5173"
+
+    session_ttl_days: int = 30
+    invite_ttl_hours: int = 72
+
+    # Apply pending DB migrations on startup, so code and schema always match.
+    auto_migrate: bool = True
+
+    # Directory with the built frontend. If set and present, the API serves it too.
+    static_dir: Path | None = None
+
+    # Integrations (used in later steps).
+    telegram_bot_token: SecretStr | None = None
+    letterboxd_client_id: str | None = None
+    letterboxd_client_secret: SecretStr | None = None
+    kinoheld_api_key: SecretStr | None = None
+
+    @field_validator("database_url")
+    @classmethod
+    def _use_asyncpg(cls, v: str) -> str:
+        # Accept plain postgres:// / postgresql:// URLs as handed out by most platforms.
+        for prefix in ("postgresql://", "postgres://"):
+            if v.startswith(prefix):
+                return "postgresql+asyncpg://" + v.removeprefix(prefix)
+        return v
+
+    @property
+    def cookie_secure(self) -> bool:
+        return self.public_url.startswith("https://")
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()  # type: ignore[call-arg]  # values come from the environment

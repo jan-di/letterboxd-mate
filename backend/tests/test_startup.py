@@ -1,0 +1,20 @@
+from conftest import TEST_DB_URL
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import create_async_engine
+
+from letterboxd_mate.app import create_app
+from letterboxd_mate.config import Settings
+
+
+async def test_startup_applies_migrations():
+    engine = create_async_engine(TEST_DB_URL)
+    async with engine.begin() as conn:
+        await conn.execute(
+            text("DROP TABLE IF EXISTS sessions, invites, users, alembic_version CASCADE")
+        )
+
+    app = create_app(Settings(database_url=TEST_DB_URL, auto_migrate=True))
+    async with app.router.lifespan_context(app):
+        async with engine.connect() as conn:
+            assert await conn.scalar(text("SELECT count(*) FROM users")) == 0
+    await engine.dispose()

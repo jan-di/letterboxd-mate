@@ -1,0 +1,42 @@
+# letterboxd-mate
+
+Personal Letterboxd companion: Kinoheld cinema data + Telegram interaction/notifications, with a
+small web UI for configuration. Invite-only, 5–10 users total, so favour simplicity over scale
+(in-memory throttling, Postgres-backed sessions and caching are deliberate).
+
+## Stack
+
+- Backend: Python 3.15, FastAPI, SQLAlchemy 2 (async, asyncpg), Alembic, Typer CLI (`mate`). Managed with **uv**.
+- Frontend: React + Vite + TypeScript SPA, react-router. Managed with **pnpm**.
+- DB: Postgres. Deploy: one Docker image serving the API and the built SPA (same origin).
+
+## Layout
+
+- `backend/src/letterboxd_mate/` – `app.py` (app factory, CSRF guard, SPA serving), `config.py`
+  (`MATE_*` settings), `models.py`, `services/` (business logic, no HTTP), `api/` (routes, deps),
+  `cli.py`, `migrations/` (Alembic, lives inside the package).
+- `backend/tests/` – pytest against a real Postgres (`mate_test` database, created by the test suite if missing).
+- `frontend/src/` – `api.ts` (fetch client), `auth.tsx`, `pages/`.
+
+## Commands
+
+```sh
+docker compose up -d db                      # dev Postgres
+cd backend && uv sync
+uv run pytest                                # tests
+uv run ruff check . && uv run ruff format .  # lint + format
+uv run mate --help                           # operator CLI
+cd frontend && pnpm install && pnpm dev      # :5173, proxies /api to :8000
+pnpm build                                   # typecheck + build
+```
+
+## Conventions
+
+- Settings: only via `MATE_*` env vars (`config.py`); document new ones in `backend/.env.example` and README.
+- The app applies pending Alembic migrations on startup (`MATE_AUTO_MIGRATE`), so never rely on a manual step.
+- Schema changes: add an Alembic migration (`alembic revision --autogenerate` via
+  `letterboxd_mate.migrate.alembic_config()`), review it, and keep tests running through migrations.
+- Services take an `AsyncSession` and don't commit; routes/CLI own the transaction.
+- State-changing `/api` requests require the `X-Mate-CSRF: 1` header (the SPA client sets it).
+- Tokens (sessions, invites) are stored hashed; never log or store raw tokens.
+- Registration is invite-only: users are created via `mate user create` or an invite link.
