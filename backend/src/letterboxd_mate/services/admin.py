@@ -5,7 +5,7 @@ cache is introduced.
 """
 
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -13,13 +13,28 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..models import (
     Action,
     KinoheldCinema,
+    LetterboxdActivity,
+    LetterboxdActivitySync,
+    LetterboxdFilm,
+    LetterboxdFilmStats,
     LetterboxdList,
+    LetterboxdRanking,
+    LetterboxdUnwatched,
     LetterboxdUser,
     WorkspaceLetterboxdUser,
 )
 from .actions import CINEMA_TTL
+from .activity_cache import ACTIVITY_WINDOW
+from .film_stats import STATS_TTL
+from .letterboxd_films import FILM_TTL
 from .letterboxd_lists import LIST_TTL
 from .letterboxd_users import PROFILE_TTL
+from .rankings import (
+    FILMS_RANKING_TTL,
+    LIST_RANKING_MAX_AGE,
+    SHARED_WINDOW,
+    UNVERSIONED_RANKING_TTL,
+)
 
 
 @dataclass(frozen=True)
@@ -33,11 +48,21 @@ KINDS = [
     CacheKind("letterboxd-users", "Letterboxd member profiles", PROFILE_TTL),
     CacheKind("kinoheld-cinemas", "Kinoheld cinemas", CINEMA_TTL),
     CacheKind("letterboxd-lists", "Letterboxd lists", LIST_TTL),
+    CacheKind("letterboxd-films", "Letterboxd films", FILM_TTL),
+    CacheKind("letterboxd-film-stats", "Letterboxd film statistics", STATS_TTL),
+    CacheKind("letterboxd-activity", "Letterboxd member activity", ACTIVITY_WINDOW),
+    CacheKind("letterboxd-rankings", "Letterboxd rankings", FILMS_RANKING_TTL),
+    CacheKind("letterboxd-unwatched", "Letterboxd next unwatched", SHARED_WINDOW),
 ]
 _MODELS = {
     "letterboxd-users": LetterboxdUser,
     "kinoheld-cinemas": KinoheldCinema,
     "letterboxd-lists": LetterboxdList,
+    "letterboxd-films": LetterboxdFilm,
+    "letterboxd-film-stats": LetterboxdFilmStats,
+    "letterboxd-activity": LetterboxdActivitySync,
+    "letterboxd-rankings": LetterboxdRanking,
+    "letterboxd-unwatched": LetterboxdUnwatched,
 }
 
 
@@ -142,3 +167,185 @@ async def list_letterboxd_lists(
         .offset(offset)
     )
     return total, [(x, n) for x, n in rows.all()]
+
+
+# --- kinds shown as a generic table: (key, summary, fetched_at, stale, workspace count) ----------
+
+Entry = tuple[str, str, datetime, bool, int | None]
+
+
+async def list_letterboxd_films(
+    db: AsyncSession, *, q: str, limit: int, offset: int
+) -> tuple[int, list[Entry]]:
+    where = []
+    if q.strip():
+        like = _like(q)
+        where.append(
+            or_(
+                LetterboxdFilm.name.ilike(like, escape="\\"),
+                LetterboxdFilm.id.ilike(like, escape="\\"),
+            )
+        )
+    total = await db.scalar(select(func.count()).select_from(LetterboxdFilm).where(*where)) or 0
+    films = await db.scalars(
+        select(LetterboxdFilm)
+        .where(*where)
+        .order_by(LetterboxdFilm.name, LetterboxdFilm.id)
+        .limit(limit)
+        .offset(offset)
+    )
+    now = datetime.now(UTC)
+    return total, [
+        (
+            f.id,
+            f"{f.name} ({f.release_year})" if f.release_year else f.name,
+            f.fetched_at,
+            now - f.fetched_at >= FILM_TTL,
+            None,
+        )
+        for f in films
+    ]
+
+
+async def _workspaces_per_source(db: AsyncSession) -> dict[str, int]:
+    """Workspaces with a track action, by unwatched-source key (`list:<id>`, `films:<sort>`)
+    and by ranking key (`films:<sort>:<limit>`)."""
+    rows = await db.execute(
+        select(Action.type, Action.list_id, Action.sort, Action.list_limit, Action.workspace_id)
+        .where(Action.type.in_(("track_list", "track_dynamic_list")))
+        .distinct()
+    )
+    counts: dict[str, set] = {}
+    for type_, list_id, sort, limit_, workspace_id in rows:
+        keys = (
+            [f"list:{list_id}"]
+            if type_ == "track_list"
+            else [f"films:{sort}", f"films:{sort}:{limit_}"]
+        )
+        for key in keys:
+            counts.setdefault(key, set()).add(workspace_id)
+    return {k: len(v) for k, v in counts.items()}
+
+
+async def list_letterboxd_rankings(
+    db: AsyncSession, *, q: str, limit: int, offset: int
+) -> tuple[int, list[Entry]]:
+    where = [LetterboxdRanking.key.ilike(_like(q), escape="\\")] if q.strip() else []
+    total = await db.scalar(select(func.count()).select_from(LetterboxdRanking).where(*where)) or 0
+    rows = await db.scalars(
+        select(LetterboxdRanking)
+        .where(*where)
+        .order_by(LetterboxdRanking.key)
+        .limit(limit)
+        .offset(offset)
+    )
+    uses = await _workspaces_per_source(db)
+    now = datetime.now(UTC)
+    out: list[Entry] = []
+    for r in rows:
+        ttl = (
+            FILMS_RANKING_TTL
+            if not r.key.startswith("list:")
+            else LIST_RANKING_MAX_AGE
+            if r.version is not None
+            else UNVERSIONED_RANKING_TTL
+        )
+        summary = f"{len(r.film_ids)} films" + (f", version {r.version}" if r.version else "")
+        out.append((r.key, summary, r.fetched_at, now - r.fetched_at >= ttl, uses.get(r.key, 0)))
+    return total, out
+
+
+async def list_letterboxd_unwatched(
+    db: AsyncSession, *, q: str, limit: int, offset: int
+) -> tuple[int, list[Entry]]:
+    key = LetterboxdUnwatched.source + " " + LetterboxdUnwatched.letterboxd_id
+    where = [key.ilike(_like(q), escape="\\")] if q.strip() else []
+    total = (
+        await db.scalar(select(func.count()).select_from(LetterboxdUnwatched).where(*where)) or 0
+    )
+    rows = await db.scalars(
+        select(LetterboxdUnwatched)
+        .where(*where)
+        .order_by(LetterboxdUnwatched.source, LetterboxdUnwatched.letterboxd_id)
+        .limit(limit)
+        .offset(offset)
+    )
+    uses = await _workspaces_per_source(db)
+    now = datetime.now(UTC)
+    return total, [
+        (
+            f"{r.source} {r.letterboxd_id}",
+            f"next: {r.film_id}" if r.film_id else "has seen all",
+            r.fetched_at,
+            now - r.fetched_at >= SHARED_WINDOW,
+            uses.get(r.source, 0),
+        )
+        for r in rows
+    ]
+
+
+async def list_letterboxd_film_stats(
+    db: AsyncSession, *, q: str, limit: int, offset: int
+) -> tuple[int, list[Entry]]:
+    where = [LetterboxdFilmStats.film_id.ilike(_like(q), escape="\\")] if q.strip() else []
+    count_stmt = select(func.count()).select_from(LetterboxdFilmStats).where(*where)
+    total = await db.scalar(count_stmt) or 0
+    rows = await db.scalars(
+        select(LetterboxdFilmStats)
+        .where(*where)
+        .order_by(LetterboxdFilmStats.film_id)
+        .limit(limit)
+        .offset(offset)
+    )
+    now = datetime.now(UTC)
+    return total, [
+        (
+            s.film_id,
+            ("" if s.rating is None else f"average {s.rating:.1f}, ")
+            + f"{s.watches} watches, {s.likes} likes, {s.reviews} reviews",
+            s.fetched_at,
+            now - s.fetched_at >= STATS_TTL,
+            None,
+        )
+        for s in rows
+    ]
+
+
+async def list_letterboxd_activity(
+    db: AsyncSession, *, q: str, limit: int, offset: int
+) -> tuple[int, list[Entry]]:
+    where = [LetterboxdActivitySync.member_id.ilike(_like(q), escape="\\")] if q.strip() else []
+    count_stmt = select(func.count()).select_from(LetterboxdActivitySync).where(*where)
+    total = await db.scalar(count_stmt) or 0
+    items = (
+        select(func.count())
+        .where(LetterboxdActivity.member_id == LetterboxdActivitySync.member_id)
+        .scalar_subquery()
+    )
+    uses = (
+        select(func.count(func.distinct(WorkspaceLetterboxdUser.workspace_id)))
+        .where(WorkspaceLetterboxdUser.letterboxd_id == LetterboxdActivitySync.member_id)
+        .scalar_subquery()
+    )
+    rows = await db.execute(
+        select(LetterboxdActivitySync, items, uses)
+        .where(*where)
+        .order_by(LetterboxdActivitySync.member_id)
+        .limit(limit)
+        .offset(offset)
+    )
+    now = datetime.now(UTC)
+
+    def newest(s: LetterboxdActivitySync) -> str:
+        return s.newest_at.isoformat(timespec="seconds") if s.newest_at else "-"
+
+    return total, [
+        (
+            s.member_id,
+            f"{n} items, newest {newest(s)}",
+            s.fetched_at,
+            now - s.fetched_at >= ACTIVITY_WINDOW,
+            used,
+        )
+        for s, n, used in rows
+    ]

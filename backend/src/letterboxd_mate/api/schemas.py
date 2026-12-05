@@ -260,6 +260,21 @@ class CachedLetterboxdListsOut(Response):
     items: list[CachedLetterboxdListOut]
 
 
+class CachedEntryOut(Response):
+    """A cache entry of a kind without its own page (docs/spec/admin.md)."""
+
+    key: str
+    summary: str
+    fetched_at: datetime
+    stale: bool  # older than its TTL
+    workspace_count: int | None  # number of workspaces using it (never which); None: n/a
+
+
+class CachedEntriesOut(Response):
+    total: int  # matches of the search, across all pages
+    items: list[CachedEntryOut]
+
+
 # --- admin: tasks ------------------------------------------------------------------------
 
 TaskStatus = Literal["pending", "running", "done", "failed"]
@@ -297,3 +312,19 @@ class TaskSummaryOut(Response):
     counts: dict[TaskStatus, int]
     queues: list[str]
     worker: WorkerOut | None  # None: the worker never started
+
+
+# --- messages (the app feed) -----------------------------------------------------------
+
+
+class MessageOut(Response):
+    id: uuid.UUID
+    type: str
+    version: int
+    payload: dict  # the message type's data (docs/spec/channels.md#message-types)
+    created_at: datetime
+
+
+class MessagesOut(Response):
+    items: list[MessageOut]
+    next_cursor: str | None  # pass as `before` for the next, older page

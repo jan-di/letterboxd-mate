@@ -6,6 +6,8 @@ Knows nothing about workspaces, the database or caching (docs/spec/integrations.
 import asyncio
 import re
 import time
+from collections.abc import Callable
+from datetime import datetime
 
 import httpx
 from pydantic import BaseModel, ValidationError
@@ -17,10 +19,28 @@ from .errors import (
     RateLimited,
     Unavailable,
 )
-from .models import ListSummary, MemberSummary, SearchItem, SearchResponse
+from .models import (
+    ActivityItem,
+    FilmStatistics,
+    FilmSummary,
+    ListSummary,
+    MemberSummary,
+    Page,
+    SearchItem,
+    SearchResponse,
+)
 
 DEFAULT_BASE_URL = "https://api.letterboxd.com/api/v0"
 TOKEN_MARGIN = 60  # renew this many seconds before the token expires
+PER_PAGE = 100
+ACTIVITY_TYPES = (
+    "DiaryEntryActivity",
+    "ReviewActivity",
+    "WatchlistActivity",
+    "FilmLikeActivity",
+    "FilmRatingActivity",
+)
+MAX_PAGES = 50  # guards against a cursor that never ends
 _USERNAME = re.compile(r"[A-Za-z0-9_]{2,15}")
 
 
@@ -172,3 +192,92 @@ class LetterboxdClient:
         )
         items: list[SearchItem] = self._parse(SearchResponse, resp.json()).items
         return [i.list for i in items if i.type == "ListSearchItem" and i.list]
+
+    # --- films -------------------------------------------------------------------------
+
+    async def get_film(self, film_id: str) -> FilmSummary:
+        resp = await self._get(f"/film/{film_id}")
+        return self._parse(FilmSummary, resp.json())
+
+    async def _films(
+        self,
+        path: str,
+        params: dict,
+        limit: int | None,
+        item_film: Callable[[dict], dict],
+    ) -> list[FilmSummary]:
+        """Follow the cursor until `limit` films (all if None) were collected."""
+        films: list[FilmSummary] = []
+        cursor: str | None = None
+        for _ in range(MAX_PAGES):
+            per_page = PER_PAGE if limit is None else min(PER_PAGE, limit - len(films))
+            query = {**params, "perPage": per_page}
+            if cursor:
+                query["cursor"] = cursor
+            resp = await self._get(path, query)
+            raw = resp.json()
+            page = self._parse(Page[dict], raw)
+            films += [self._parse(FilmSummary, item_film(i)) for i in page.items]
+            cursor = page.next
+            if not cursor or (limit is not None and len(films) >= limit):
+                break
+        return films if limit is None else films[:limit]
+
+    async def list_films(
+        self, list_id: str, *, unwatched_by: str | None = None, limit: int | None = None
+    ) -> list[FilmSummary]:
+        """The films of a list in the list's order; with `unwatched_by` only those that member
+        has not watched. Raises NotFound for an unknown list."""
+        params = (
+            {"member": unwatched_by, "memberRelationship": "NotWatched"} if unwatched_by else {}
+        )
+        return await self._films(f"/list/{list_id}/entries", params, limit, lambda i: i["film"])
+
+    async def films(
+        self, sort: str, *, unwatched_by: str | None = None, limit: int | None = None
+    ) -> list[FilmSummary]:
+        """Films in the given Letterboxd order (e.g. `FilmPopularity`); with `unwatched_by` only
+        those that member has not watched."""
+        params: dict = {"sort": sort}
+        if unwatched_by:
+            params |= {"member": unwatched_by, "memberRelationship": "NotWatched"}
+        return await self._films("/films", params, limit, lambda i: i)
+
+    async def film_statistics(self, film_id: str) -> FilmStatistics:
+        resp = await self._get(f"/film/{film_id}/statistics")
+        return self._parse(FilmStatistics, resp.json())
+
+    # --- activity ----------------------------------------------------------------------
+
+    async def member_activity(
+        self, member_id: str, *, since: datetime | None = None, limit: int = PER_PAGE
+    ) -> list[ActivityItem]:
+        """The member's own activity of the supported types, newest first.
+
+        Collects pages until an item older than `since` is reached (that item is not
+        returned; items created exactly at `since` are) or `limit` items were collected.
+        Raises NotFound for members whose data cannot be read."""
+        items: list[ActivityItem] = []
+        cursor: str | None = None
+        for _ in range(MAX_PAGES):
+            query: dict = {
+                "where": "OwnActivity",
+                "include": list(ACTIVITY_TYPES),
+                "perPage": min(PER_PAGE, limit - len(items)),
+            }
+            if cursor:
+                query["cursor"] = cursor
+            page = self._parse(
+                Page[dict], (await self._get(f"/member/{member_id}/activity", query)).json()
+            )
+            for raw in page.items:
+                item = self._parse(ActivityItem, raw)
+                if since is not None and item.when_created < since:
+                    return items
+                items.append(item)
+                if len(items) >= limit:
+                    return items
+            cursor = page.next
+            if not cursor:
+                break
+        return items

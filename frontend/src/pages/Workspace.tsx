@@ -1,5 +1,5 @@
 import { Link, useParams } from "react-router-dom";
-import { FilmStrip, Frame } from "../components/FilmStrip";
+import { Feed } from "../components/Feed";
 import { Back, Gear } from "../components/icons";
 import { useI18n } from "../i18n";
 import { useWorkspace } from "../useWorkspace";
@@ -26,11 +26,7 @@ export default function WorkspacePage() {
           <Gear /> {t("nav.settings")}
         </Link>
       </div>
-      <FilmStrip>
-        <Frame>
-          <p className="muted">{t("feed.empty")}</p>
-        </Frame>
-      </FilmStrip>
+      <Feed workspaceId={id} pageSize={30} paged />
     </>
   );
 }

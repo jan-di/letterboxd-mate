@@ -1,0 +1,101 @@
+"""Message types (docs/spec/channels.md#message-types).
+
+A message is typed data, not text: it carries everything a channel needs to present it (names,
+links, image URLs) and no language or formatting. Changing a payload incompatibly means a new
+`VERSION`; stored messages keep the version they were written with.
+"""
+
+from datetime import datetime
+from typing import ClassVar, Literal
+
+from pydantic import BaseModel
+
+
+class MessageData(BaseModel):
+    TYPE: ClassVar[str]
+    VERSION: ClassVar[int]
+
+
+class UserRef(BaseModel):
+    id: str
+    username: str
+    display_name: str
+    avatar_url: str | None = None
+
+
+class FilmRef(BaseModel):
+    id: str
+    name: str
+    year: int | None = None
+    poster_url: str | None = None
+    url: str
+
+
+class SourceRef(BaseModel):
+    kind: Literal["list", "dynamic_list"]
+    url: str
+    name: str | None = None  # lists only
+    sort: str | None = None  # dynamic lists only: our sort id (actions.md)
+    limit: int | None = None  # dynamic lists only
+
+
+class NextUnwatched(MessageData):
+    """A Letterboxd user's next unwatched film of a source changed (or was seen for the first
+    time). `film` and `rank` are absent if the user has watched everything."""
+
+    TYPE: ClassVar[str] = "next_unwatched"
+    VERSION: ClassVar[int] = 1
+
+    user: UserRef
+    source: SourceRef
+    film: FilmRef | None = None
+    rank: int | None = None
+
+
+class ActivityFilm(FilmRef):
+    directors: list[str] = []
+    # Statistics, if they could be fetched.
+    rating: float | None = None
+    watches: int | None = None
+    likes: int | None = None
+    reviews: int | None = None
+    histogram: list[int] | None = None
+
+
+class ReviewRef(BaseModel):
+    text: str  # plain text
+    spoilers: bool = False
+
+
+class RankRef(BaseModel):
+    source: SourceRef
+    rank: int
+
+
+class PronounRef(BaseModel):
+    """The user's Letterboxd pronoun (English words), for texts like "added to <his> diary"."""
+
+    subject: str | None = None  # he, she, they
+    possessive: str | None = None  # his, her, their
+
+
+class Activity(MessageData):
+    """Something a Letterboxd user did (docs/spec/channels.md#message-types)."""
+
+    TYPE: ClassVar[str] = "activity"
+    VERSION: ClassVar[int] = 1
+
+    kind: Literal["diary", "review", "watchlist", "like", "rating"]
+    when: datetime
+    user: UserRef
+    pronoun: PronounRef | None = None
+    film: ActivityFilm
+    rating: float | None = None  # the user's stars
+    liked: bool = False
+    rewatch: bool = False
+    tags: list[str] = []
+    review: ReviewRef | None = None
+    ranks: list[RankRef] = []
+
+
+TYPES: dict[str, type[MessageData]] = {m.TYPE: m for m in (NextUnwatched, Activity)}

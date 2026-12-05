@@ -4,7 +4,16 @@ from httpx import AsyncClient
 from sqlalchemy import text
 from test_workspaces_api import PW, login, make_workspace
 
-from letterboxd_mate.models import LetterboxdUser, WorkspaceLetterboxdUser
+from letterboxd_mate.models import (
+    LetterboxdActivity,
+    LetterboxdActivitySync,
+    LetterboxdFilm,
+    LetterboxdFilmStats,
+    LetterboxdRanking,
+    LetterboxdUnwatched,
+    LetterboxdUser,
+    WorkspaceLetterboxdUser,
+)
 from letterboxd_mate.services import auth
 
 
@@ -66,6 +75,36 @@ async def test_cache_kinds(app, db):
             "label": "Letterboxd lists",
             "count": 0,
             "ttl_seconds": 86400,
+        },
+        {
+            "kind": "letterboxd-films",
+            "label": "Letterboxd films",
+            "count": 0,
+            "ttl_seconds": 30 * 86400,
+        },
+        {
+            "kind": "letterboxd-film-stats",
+            "label": "Letterboxd film statistics",
+            "count": 0,
+            "ttl_seconds": 86400,
+        },
+        {
+            "kind": "letterboxd-activity",
+            "label": "Letterboxd member activity",
+            "count": 0,
+            "ttl_seconds": 60,
+        },
+        {
+            "kind": "letterboxd-rankings",
+            "label": "Letterboxd rankings",
+            "count": 0,
+            "ttl_seconds": 3600,
+        },
+        {
+            "kind": "letterboxd-unwatched",
+            "label": "Letterboxd next unwatched",
+            "count": 0,
+            "ttl_seconds": 600,
         },
     ]
 
@@ -159,3 +198,65 @@ async def test_worker_status(app, db):
     await db.execute(text("UPDATE worker_heartbeat SET last_seen = now() - interval '2 minutes'"))
     await db.commit()
     assert (await admin.get("/api/admin/tasks/summary")).json()["worker"]["alive"] is False
+
+
+async def test_browse_tracking_caches(app, db):
+    now = datetime.now(UTC)
+    db.add_all(
+        [
+            LetterboxdFilm(id="f1", name="Heat", release_year=1995, fetched_at=now),
+            LetterboxdRanking(key="list:l1", film_ids=["f1", "f2"], version="3", fetched_at=now),
+            LetterboxdRanking(
+                key="films:popularity:100",
+                film_ids=["f1"],
+                fetched_at=now - timedelta(hours=2),
+            ),
+            LetterboxdUnwatched(source="list:l1", letterboxd_id="A1", film_id=None, fetched_at=now),
+        ]
+    )
+    await db.commit()
+    admin = await admin_login(app, db)
+
+    films = (await admin.get("/api/admin/cache/letterboxd-films?q=hea")).json()
+    assert films["total"] == 1
+    assert films["items"][0]["summary"] == "Heat (1995)"
+    assert films["items"][0]["workspace_count"] is None
+
+    ranks = (await admin.get("/api/admin/cache/letterboxd-rankings")).json()
+    by_key = {i["key"]: i for i in ranks["items"]}
+    assert by_key["list:l1"]["summary"] == "2 films, version 3"
+    assert by_key["list:l1"]["stale"] is False
+    assert by_key["films:popularity:100"]["stale"] is True  # older than 1 hour
+
+    unwatched = (await admin.get("/api/admin/cache/letterboxd-unwatched?q=A1")).json()
+    assert unwatched["items"][0]["key"] == "list:l1 A1"
+    assert unwatched["items"][0]["summary"] == "has seen all"
+
+
+async def test_browse_activity_caches(app, db):
+    now = datetime.now(UTC)
+    db.add_all(
+        [
+            LetterboxdFilmStats(
+                film_id="f1",
+                rating=3.84,
+                watches=10,
+                likes=2,
+                reviews=1,
+                histogram=[1],
+                fetched_at=now,
+            ),
+            LetterboxdActivitySync(member_id="A1", newest_at=now, fetched_at=now),
+            LetterboxdActivity(
+                member_id="A1", when_created=now, type="like", film_id="f1", data={}
+            ),
+        ]
+    )
+    await db.commit()
+    admin = await admin_login(app, db)
+
+    stats = (await admin.get("/api/admin/cache/letterboxd-film-stats")).json()
+    assert stats["items"][0]["summary"] == "average 3.8, 10 watches, 2 likes, 1 reviews"
+    act = (await admin.get("/api/admin/cache/letterboxd-activity?q=a1")).json()
+    assert act["items"][0]["key"] == "A1"
+    assert act["items"][0]["summary"].startswith("1 items, newest ")

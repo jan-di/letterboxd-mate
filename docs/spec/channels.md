@@ -40,5 +40,51 @@ There is no per-action or per-message channel selection. (A later extension coul
 - Delivery to each channel is independent; a failing channel must not prevent delivery to others.
   External channels are served through [task queues](worker.md#messages-and-channels) so that their
   rate limits can be respected.
-- Further message structure (content format, retention) is an **open question** to be specified
-  before the first action is implemented.
+- Messages older than **90 days** (`MATE_MESSAGE_RETENTION_DAYS`) are deleted by the daily
+  housekeeping task.
+
+### Message types
+
+A message is **typed data, not text**. Each message type is defined in code with a fixed schema
+(with a schema version). The action that creates it puts in everything a channel needs to present
+it (names, links, image URLs, ids): a channel never has to call an external service or look up
+other data to render a message, and a stored message stays displayable when its source changes
+or disappears.
+
+A message carries no language and no formatting. Presenting it is the job of the
+**channel handler**: each channel type has a handler that converts a message into the channel's
+native form (the app feed: a frame in the web UI, in the browser's language; Telegram, later: one
+or more chat messages with photo, parse mode, ...). A channel type that needs a language will get
+a setting for it when it is added.
+
+A message is stored as: id, Workspace, the action that produced it (kept as a reference that is
+cleared when the action is deleted), type, schema version, payload (JSON) and time.
+
+Types so far:
+
+- **`next_unwatched`** (from [Next unwatched tracking](actions.md#next-unwatched-tracking)):
+  - `user`: the Letterboxd user (id, username, display name, avatar URL)
+  - `source`: `kind` (`list` or `dynamic_list`), `name` and `url` (the list; for a dynamic list
+    the name is absent and `sort`, `limit` are given instead, plus the `url` of the matching
+    Letterboxd films page)
+  - `film`: id, name, release year, poster URL, url; absent if the user is *done*
+  - `rank`: the film's rank in the source; absent if *done*
+
+- **`activity`** (from the [Activity](actions.md#activity) action):
+  - `kind`: `diary`, `review`, `watchlist`, `like` or `rating`; `when`: when it happened on Letterboxd
+  - `user`: as above; `pronoun`: the pronoun the user chose on Letterboxd (`subject`, `possessive`,
+    English words as the API gives them), if any, for texts like "added to his diary"
+  - `film`: id, name, release year, poster URL, url, `directors` (names), and, if known, the
+    statistics: `rating` (average), `watches`, `likes`, `reviews` and `histogram` (counts per
+    half star, 0.5 to 5)
+  - `rating` (the user's stars, 0.5 to 5), `liked`, `rewatch`, `tags`: details of the log entry,
+    where they apply and are set
+  - `review`: `text` (**plain text**, markup removed) and `spoilers`; only if there is a review
+  - `ranks`: list of `{source, rank}` for the lists with *Show rank* (diary and review only)
+
+### Delivery
+
+Writing the message makes it appear in the app feed. For every **external** channel of the
+Workspace a delivery task is enqueued in the same transaction, see
+[worker.md](worker.md#messages-and-channels). There are no external channels yet; the handler
+interface and the fan-out exist and are tested with a fake channel.

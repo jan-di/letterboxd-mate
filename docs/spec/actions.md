@@ -48,9 +48,11 @@ actually does.
 
 ## Action types
 
-All types below are **Placeholders** as far as running is concerned: only their configuration is
-specified, trigger, state and output messages will be specified before implementation. An action
-that stores its configuration without doing anything yet can still be created.
+[Activity](#activity), [Track list](#track-list) and [Track dynamic list](#track-dynamic-list) are
+fully specified and run. [Cinema program](#cinema-program) is still a **Placeholder** as far as
+running is concerned: only its configuration is specified; trigger, state and output messages will
+be specified before implementation. Such an action can be created and configured without doing
+anything yet; the UI says so in its block.
 
 ### Cinema program
 
@@ -97,11 +99,7 @@ Configuration:
 ### Activity
 
 Type id: `activity`. Announces what the active Letterboxd users do on Letterboxd. Title: the number of
-selected activity types ("5 activity types"). **Specified so far:
-configuration only.** Trigger, state and output messages are still *Placeholder* (they are
-migrated from the predecessor project, which polled each user's own activity every 2 minutes and
-remembered the time of the latest announced activity per user); until they are specified the
-action can be created and configured but does nothing.
+selected activity types ("5 activity types"). Trigger, state and output: see below.
 
 Configuration:
 
@@ -117,18 +115,41 @@ Configuration:
   Other Letterboxd activity types (lists, comments, follows, stories, ...) are not offered; they
   are added with their own specification (message format) when needed.
 
+Execution:
+
+- **Trigger**: every 2 minutes per enabled action (task type `action.activity.run`, see
+  [worker.md](worker.md#scheduler)).
+- **Activity**: the user's **own** activity of the selected types, as Letterboxd reports it, with
+  its creation time. All activity of a user is fetched and cached globally, once, however many
+  actions and Workspaces want it (see [caching.md](caching.md#shared-fetching)).
+- **State**: per action and Letterboxd user, the creation time of the newest activity that was
+  handled. A run announces every activity of a selected type that is newer, oldest first, and
+  then moves the state to the newest activity **of any type** (so unselected types are not looked
+  at again). Activity types that are not offered above are ignored.
+- **First run (baseline)**: an action that has not seen a user yet announces **nothing** for that
+  user; it records the user's newest activity as the starting point. (The predecessor announced a
+  user's whole history; adding a user to an action must not flood the feed.) Activity that
+  happens after the action was created is announced; selecting more types later does not announce
+  the past.
+- **Output**: one [`activity` message](channels.md#message-types) per announced activity. Per
+  message the run also fetches the film's statistics (cached, see [caching.md](caching.md)); if
+  they cannot be fetched the message is written without them.
+- **Failure**: like [Next unwatched tracking](#next-unwatched-tracking): a user who cannot be read
+  is skipped and logged, any other Letterboxd error fails the run (retried; nothing is lost
+  because the state only moves together with the messages).
+
 Rank in lists: a [Track list](#track-list) or [Track dynamic list](#track-dynamic-list) action
-with **Show rank** enabled adds a line "film is #N in <list>" to the messages of every enabled
-Activity action of the same Workspace. Only for the types `diary` and `review`. Exact format is
-*Placeholder*.
+with **Show rank** enabled adds the film's rank in its list to the `activity` messages of every
+enabled Activity action of the same Workspace, if the film is on that list. Only for the types
+`diary` and `review`. Only **enabled** track actions count. A message carries one rank per
+source (two actions on the same source count once). The ranking is the cached ranking of
+[Next unwatched tracking](#next-unwatched-tracking) (fetched if not cached yet).
 
 ### Track list
 
 Type id: `track_list`. Follows one specific Letterboxd list and answers "what is the next film I
-have not seen?". Title: the list's name. **Specified so far: configuration only.** Trigger, state and output messages are
-still *Placeholder* (predecessor: hourly check per user; a message only when the user's next
-unwatched film or its position changed); until they are specified the action can be created and
-configured but does nothing.
+have not seen?". Title: the list's name. Trigger, state and output: see
+[Next unwatched tracking](#next-unwatched-tracking).
 
 Configuration:
 
@@ -150,9 +171,8 @@ Configuration:
 
 Type id: `track_dynamic_list`. Title: the order and limit ("Most popular, all time · top 100"). Like
 Track list, but for a **dynamic list**: not a list curated on
-Letterboxd but the result of a film query, e.g. "all-time most popular". **Specified so far:
-configuration only.** Trigger, state and output messages are still *Placeholder*; until they are
-specified the action can be created and configured but does nothing.
+Letterboxd but the result of a film query, e.g. "all-time most popular". Trigger, state and
+output: see [Next unwatched tracking](#next-unwatched-tracking).
 
 Configuration:
 
@@ -168,6 +188,36 @@ Configuration:
 
 These are exactly the parameters of the predecessor project (order and limit); more filters are
 added with their own specification.
+
+### Next unwatched tracking
+
+Shared by [Track list](#track-list) and [Track dynamic list](#track-dynamic-list). Both are
+the same thing over a different **source**: a source is an ordered sequence of films. For a list
+it is the list's entries in the list's order; for a dynamic list it is the first *limit* films of
+the chosen order.
+
+- **Trigger**: once per hour for every enabled action (task types `action.track_list.run` and
+  `action.track_dynamic_list.run`, see [worker.md](worker.md#scheduler)). A newly created action
+  runs on the next scheduler tick. If **Track next unwatched film** is off, a run does nothing.
+- **Next unwatched film** of a Letterboxd user: the first film of the source the user has not
+  watched. Its **rank** is its 1-based position in the source. If the user has watched every film
+  of the source (for a dynamic list: every film within the limit), there is no next film and no
+  rank: the user is *done*.
+- **Per run**, for each Letterboxd user active for the action (see above): determine the next
+  unwatched film and rank. The next unwatched film is always asked from Letterboxd (never from a
+  long-lived cache, so a change is seen in the next run), but see
+  [shared fetching](caching.md#shared-fetching) below: actions of any Workspace that need the same
+  answer at about the same time share one request.
+- **State**: per action and Letterboxd user, the film and the rank last announced (or *done*).
+  A message is produced when there is no state yet (the first run announces the current state for
+  every user), or when the film **or the rank** differs from the state. The state is saved in
+  the same transaction as the message, so a repeated run neither loses nor duplicates it.
+- **Output**: one [`next_unwatched` message](channels.md#message-types) per changed user.
+- **Failure**: a Letterboxd user whose data cannot be read (not found, private) is skipped and
+  logged; the other users are still handled. If Letterboxd is not reachable the run fails and is
+  retried by the task queue.
+- **Rank in lists** (the *Show rank* option) is not part of this; it belongs to the Activity
+  action.
 
 ## Adding an action type
 

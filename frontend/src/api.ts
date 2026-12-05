@@ -160,6 +160,68 @@ export interface CachedCinema extends Omit<Cinema, "distance_km"> {
   workspace_count: number;
 }
 
+export interface CachedEntry {
+  key: string;
+  summary: string;
+  fetched_at: string;
+  stale: boolean;
+  workspace_count: number | null; // null: not applicable
+}
+
+/** The data of a `next_unwatched` message (docs/spec/channels.md#message-types). */
+export interface NextUnwatched {
+  user: LetterboxdUser;
+  source: {
+    kind: "list" | "dynamic_list";
+    url: string;
+    name?: string; // lists
+    sort?: ListSort; // dynamic lists
+    limit?: number; // dynamic lists
+  };
+  film?: { id: string; name: string; year?: number; poster_url?: string; url: string };
+  rank?: number;
+}
+
+/** The data of an `activity` message (docs/spec/channels.md#message-types). */
+export interface ActivityMessage {
+  kind: "diary" | "review" | "watchlist" | "like" | "rating";
+  when: string;
+  user: LetterboxdUser;
+  pronoun?: { subject?: string; possessive?: string }; // as chosen on Letterboxd
+  film: {
+    id: string;
+    name: string;
+    year?: number;
+    poster_url?: string;
+    url: string;
+    directors: string[];
+    rating?: number; // average
+    watches?: number;
+    likes?: number;
+    reviews?: number;
+    histogram?: number[]; // per half star
+  };
+  rating?: number; // the user's stars
+  liked: boolean;
+  rewatch: boolean;
+  tags: string[];
+  review?: { text: string; spoilers: boolean };
+  ranks: { source: NextUnwatched["source"]; rank: number }[];
+}
+
+export interface FeedMessage {
+  id: string;
+  type: string;
+  version: number;
+  payload: unknown;
+  created_at: string;
+}
+
+export interface Feed {
+  items: FeedMessage[];
+  next_cursor: string | null;
+}
+
 export class ApiError extends Error {
   constructor(
     public status: number,
@@ -274,6 +336,16 @@ export const api = {
     request<{ total: number; items: CachedCinema[] }>(
       "GET",
       `/api/admin/cache/kinoheld-cinemas?q=${encodeURIComponent(q)}&limit=${limit}&offset=${offset}`,
+    ),
+  adminCachedEntries: (kind: string, q: string, limit: number, offset: number) =>
+    request<{ total: number; items: CachedEntry[] }>(
+      "GET",
+      `/api/admin/cache/${kind}?q=${encodeURIComponent(q)}&limit=${limit}&offset=${offset}`,
+    ),
+  feed: (workspaceId: string, limit: number, before?: string | null) =>
+    request<Feed>(
+      "GET",
+      `/api/workspaces/${workspaceId}/messages?limit=${limit}${before ? `&before=${encodeURIComponent(before)}` : ""}`,
     ),
   adminTaskSummary: () => request<TaskSummary>("GET", "/api/admin/tasks/summary"),
   adminTasks: (f: { status: string; queue: string; type: string }, limit: number, offset: number) => {

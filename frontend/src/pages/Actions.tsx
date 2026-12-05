@@ -511,7 +511,7 @@ function ActionBlock({
             </div>
           )}
 
-          <p className="muted">{t("actions.notRunning")}</p>
+          {action.type === "cinema_program" && <p className="muted">{t("actions.notRunning")}</p>}
           {error && (
             <p className="error" role="alert">
               {error}

@@ -37,12 +37,25 @@ shows the username.
 - Shows every Workspace the user is a member of as a **card**: name, the user's role, and the latest
   feed messages of that Workspace. A card opens the Workspace.
 - Offers creating a new Workspace. An empty state explains what a Workspace is.
-- Message content and layout of feed entries depend on the message format, which is an **open
-  question** in [channels.md](channels.md); until then feed areas show an empty state.
+- Feed entries are rendered per [message type](channels.md#message-types); without messages the
+  feed shows an empty state. The Dashboard card shows the latest 3 messages.
 
 ### Workspace and settings
 
-- The Workspace screen shows the feed. A link/button leads to the settings.
+- The Workspace screen shows the feed, newest first, 30 entries at a time with a "load more"
+  button. A link/button leads to the settings.
+- **`next_unwatched` frame**: the film's poster, "`#<rank>` <film> (<year>)" linking to the film,
+  and a line naming the list (linked; for a dynamic list the order and limit, e.g. "Most popular,
+  all time · top 100") and the Letterboxd user (avatar, display name). For a user who is *done*
+  there is no poster; the frame says the user has seen every film of the list. Texts come from
+  the language catalogs; the message itself holds no text.
+- **`activity` frame**: a label for the kind (diary, review, watchlist, like, rating), the poster,
+  the sentence ("<user> added to <their> diary"; the possessive comes from the user's Letterboxd
+  pronoun, in German derived from its subject he/she, "their" otherwise),
+  the film (linked, with year and the first director), the user's details of the log (stars, like,
+  rewatch, tags), the film's statistics (average, watches, likes, reviews), the ranks in
+  tracked lists ("#3 in <list>") and the user. A review is shown below, folded away behind a
+  button if it has spoilers.
 - Settings consist of sections, in this order: general (rename), Letterboxd users (with the add
   assistant, see [letterboxd-users.md](letterboxd-users.md)), **actions**, members, and last the
   danger zone (delete Workspace: Manager only).

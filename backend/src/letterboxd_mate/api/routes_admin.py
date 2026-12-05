@@ -9,6 +9,8 @@ from ..services import tasks as task_service
 from .deps import DB, AdminUser
 from .schemas import (
     ERRORS,
+    CachedEntriesOut,
+    CachedEntryOut,
     CachedKinoheldCinemaOut,
     CachedKinoheldCinemasOut,
     CachedLetterboxdListOut,
@@ -139,6 +141,80 @@ async def cached_letterboxd_lists(
             )
             for x, n in rows
         ],
+    )
+
+
+async def _generic(kind_id: str, lister, db, q: str, limit: int, offset: int) -> CachedEntriesOut:
+    total, rows = await lister(db, q=q, limit=limit, offset=offset)
+    return CachedEntriesOut(
+        total=total,
+        items=[
+            CachedEntryOut(key=k, summary=s, fetched_at=f, stale=stale, workspace_count=n)
+            for k, s, f, stale, n in rows
+        ],
+    )
+
+
+@router.get("/cache/letterboxd-films", response_model=CachedEntriesOut)
+async def cached_letterboxd_films(
+    admin: AdminUser,
+    db: DB,
+    q: str = Query("", max_length=100),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+):
+    return await _generic("letterboxd-films", service.list_letterboxd_films, db, q, limit, offset)
+
+
+@router.get("/cache/letterboxd-film-stats", response_model=CachedEntriesOut)
+async def cached_letterboxd_film_stats(
+    admin: AdminUser,
+    db: DB,
+    q: str = Query("", max_length=100),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+):
+    return await _generic(
+        "letterboxd-film-stats", service.list_letterboxd_film_stats, db, q, limit, offset
+    )
+
+
+@router.get("/cache/letterboxd-activity", response_model=CachedEntriesOut)
+async def cached_letterboxd_activity(
+    admin: AdminUser,
+    db: DB,
+    q: str = Query("", max_length=100),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+):
+    return await _generic(
+        "letterboxd-activity", service.list_letterboxd_activity, db, q, limit, offset
+    )
+
+
+@router.get("/cache/letterboxd-rankings", response_model=CachedEntriesOut)
+async def cached_letterboxd_rankings(
+    admin: AdminUser,
+    db: DB,
+    q: str = Query("", max_length=100),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+):
+    return await _generic(
+        "letterboxd-rankings", service.list_letterboxd_rankings, db, q, limit, offset
+    )
+
+
+@router.get("/cache/letterboxd-unwatched", response_model=CachedEntriesOut)
+async def cached_letterboxd_unwatched(
+    admin: AdminUser,
+    db: DB,
+    q: str = Query("", max_length=100),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+):
+    return await _generic(
+        "letterboxd-unwatched", service.list_letterboxd_unwatched, db, q, limit, offset
     )
 
 

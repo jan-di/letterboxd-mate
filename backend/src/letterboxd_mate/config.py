@@ -23,6 +23,7 @@ class Settings(BaseSettings):
     # Background worker (docs/spec/worker.md).
     task_timeout_seconds: int = 300
     task_retention_days: int = 30
+    message_retention_days: int = 90
 
     # Directory with the built frontend. If set and present, the API serves it too.
     static_dir: Path | None = None

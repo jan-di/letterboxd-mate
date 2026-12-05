@@ -46,7 +46,9 @@ async def _clean_db():
     async with engine.begin() as conn:
         await conn.execute(
             text(
-                "TRUNCATE tasks, worker_heartbeat, users, sessions, invites, workspaces,"
+                "TRUNCATE tasks, worker_heartbeat, letterboxd_films, letterboxd_rankings,"
+                " letterboxd_unwatched, letterboxd_film_stats, letterboxd_activity,"
+                " letterboxd_activity_sync, users, sessions, invites, workspaces,"
                 " workspace_members, letterboxd_users, kinoheld_cinemas, letterboxd_lists CASCADE"
             )
         )

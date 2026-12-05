@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { api, ApiError, type Workspace } from "../api";
-import { FilmStrip, Frame } from "../components/FilmStrip";
+import { Feed } from "../components/Feed";
 import { Arrow, Gear, Plus } from "../components/icons";
 import { useI18n } from "../i18n";
 
@@ -84,12 +84,7 @@ export default function Home() {
                 </Link>
               </div>
             </div>
-            {/* The feed API does not exist yet (message format is an open question in channels.md). */}
-            <FilmStrip>
-              <Frame>
-                <p className="muted">{t("feed.empty")}</p>
-              </Frame>
-            </FilmStrip>
+            <Feed workspaceId={w.id} pageSize={3} />
           </section>
         ))
       )}

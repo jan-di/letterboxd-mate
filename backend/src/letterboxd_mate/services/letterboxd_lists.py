@@ -69,6 +69,7 @@ async def _store(db: AsyncSession, summary: ListSummary) -> LetterboxdList:
         "owner_username": summary.owner.username,
         "owner_display_name": summary.owner.display_name,
         "film_count": summary.film_count,
+        "version": summary.version,
         "fetched_at": _now(),
     }
     stmt = insert(LetterboxdList).values(**values)
@@ -88,16 +89,21 @@ async def _store(db: AsyncSession, summary: ListSummary) -> LetterboxdList:
 
 
 async def get_list(
-    db: AsyncSession, client: LetterboxdClient, list_id: str, *, fresh: bool = False
+    db: AsyncSession,
+    client: LetterboxdClient,
+    list_id: str,
+    *,
+    fresh: bool = False,
+    max_age: timedelta = LIST_TTL,
 ) -> LetterboxdList:
-    """Cached snapshot; refetched if older than LIST_TTL or if `fresh` (caching.md).
+    """Cached snapshot; refetched if older than `max_age` or if `fresh` (caching.md).
 
     If a refetch fails and a cached copy exists, the stale copy is returned.
     """
     if not _LID.fullmatch(list_id):
         raise NotFound("No such Letterboxd list.")
     cached = await db.get(LetterboxdList, list_id)
-    if cached is not None and not fresh and _now() - cached.fetched_at < LIST_TTL:
+    if cached is not None and not fresh and _now() - cached.fetched_at < max_age:
         return cached
     try:
         summary = await client.get_list(list_id)

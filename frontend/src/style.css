@@ -326,3 +326,80 @@ fieldset.compare legend { padding: 0; margin-bottom: .5rem; }
 .avatar-stack .avatar + .avatar { margin-left: -.55rem; }
 .avatar-stack .avatar.more { font-size: .72rem; color: var(--muted); }
 .end { display: flex; justify-content: flex-end; }
+
+/* ---- Feed messages ---- */
+.feed-film { display: grid; grid-template-columns: 4.5rem 1fr; gap: .8rem; align-items: start; }
+.feed-text { display: grid; gap: .35rem; align-content: start; min-width: 0; }
+.feed-title { margin: 0; overflow-wrap: anywhere; }
+.feed-title .rank { font-family: "Bebas Neue", sans-serif; letter-spacing: .06em; color: var(--accent-text); font-size: 1.2rem; }
+.poster { width: 100%; aspect-ratio: 2 / 3; object-fit: cover; border-radius: 3px; background: var(--surface); }
+.feed-text .row { gap: .4rem; }
+.avatar.small { width: 1.4rem; height: 1.4rem; font-size: .75rem; }
+.log-line { margin: 0; color: var(--accent-text); letter-spacing: .04em; }
+.film-stats { display: flex; align-items: flex-end; gap: .6rem; flex-wrap: wrap; }
+.histogram { display: inline-flex; align-items: flex-end; gap: 1px; height: 1.6rem; width: 5rem; }
+.histogram span { flex: 1; background: var(--accent-text); opacity: .7; min-height: 2px; }
+.review { margin: 0; padding: .5rem .7rem; border-left: 2px solid var(--border); white-space: pre-wrap; overflow-wrap: anywhere; }
+details.review summary { cursor: pointer; color: var(--accent-text); }
+details.review p { margin: .5rem 0 0; }
+
+/* ---- poster lightbox, relative times ---- */
+button.poster-button, button.poster-button:hover {
+  padding: 0; min-height: 0; border: 0; background: none; cursor: zoom-in; display: block; width: 100%;
+}
+.poster-button:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
+dialog.lightbox {
+  position: fixed; padding: 0; max-width: 94vw; max-height: 94vh; overflow: hidden; background: none;
+  border: 0; border-radius: 6px;
+}
+dialog.lightbox::backdrop { background: #000c; }
+dialog.lightbox img { display: block; max-width: 94vw; max-height: 94vh; object-fit: contain; cursor: zoom-out; border-radius: 6px; }
+button.lightbox-close, button.lightbox-close:hover {
+  position: absolute; top: .5rem; right: .5rem; min-width: 2.25rem; min-height: 2.25rem; width: 2.25rem;
+  height: 2.25rem; border-radius: 50%; background: #000a; color: #fff; font-size: 1rem;
+}
+button.lightbox-close:hover { background: #000d; }
+button.time-toggle, button.time-toggle:hover {
+  position: relative; display: inline; min-height: 0; padding: 0; border: 0; background: none; color: inherit;
+  font: inherit; cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px;
+}
+/* Tooltip with the exact time (a styled popover instead of the slow native title). */
+button.time-toggle[data-tip]::after {
+  content: attr(data-tip); position: absolute; right: 0; bottom: calc(100% + .4rem); z-index: 10; width: max-content;
+  max-width: 80vw; padding: .3rem .55rem; background: var(--surface-2); color: var(--text); border: 1px solid var(--border);
+  border-radius: 3px; box-shadow: 0 4px 14px #0008; font-size: .8rem; font-weight: 500; text-decoration: none;
+  pointer-events: none; opacity: 0; transform: translateY(2px); transition: opacity .12s, transform .12s;
+}
+button.time-toggle[data-tip]:hover::after, button.time-toggle[data-tip]:focus-visible::after,
+button.time-toggle.open::after {
+  opacity: 1; transform: none;
+}
+@media (prefers-reduced-motion: reduce) { button.time-toggle[data-tip]::after { transition: none; } }
+.feed-details { display: grid; gap: .35rem; min-width: 0; }
+.rating-block { display: inline-flex; align-items: flex-end; gap: .4rem; }
+.rating-block .average { font-weight: 700; line-height: 1; }
+
+/* ---- activity frame ---- */
+.act-who { display: flex; justify-content: space-between; align-items: baseline; gap: .6rem; flex-wrap: wrap; }
+.act-sentence { flex: 1 1 12rem; min-width: 0; }
+.act-sentence .row { display: inline-flex; vertical-align: middle; margin-right: .3rem; }
+.act-time { flex: none; font-size: .82rem; }
+.act-take { display: grid; gap: .45rem; padding: .6rem .75rem; background: #ffffff0a; border-left: 3px solid var(--accent); border-radius: 0 3px 3px 0; }
+.act-take p { margin: 0; }
+.act-take .log-line { font-size: 1.15rem; }
+.act-take .review { padding: 0; border: 0; }
+.act-data { display: grid; gap: .5rem; padding-top: .6rem; border-top: 1px solid var(--border); }
+.act-data p { margin: 0; }
+.chips { display: flex; flex-wrap: wrap; gap: .35rem; }
+.chip { padding: .1rem .55rem; border: 1px solid var(--border); border-radius: 3px; font-size: .85rem; color: var(--muted); }
+.chip a { color: inherit; }
+.counts { display: inline-flex; gap: .7rem; flex-wrap: wrap; }
+.film-stats { gap: .5rem 1rem; }
+.log-line { display: flex; align-items: center; gap: .7rem; flex-wrap: wrap; }
+.log-line .filled { fill: currentColor; }
+.rewatch { display: inline-flex; align-items: center; gap: .3rem; font-size: .9rem; color: var(--muted); }
+.counts > span { display: inline-flex; align-items: center; gap: .3rem; }
+.log-line { gap: .45rem .7rem; }
+.act-take .log-line { margin: 0; }
+.film-stats, .rating-block { align-items: center; }
+.act-data .film-stats, .act-data .chips { justify-content: center; }

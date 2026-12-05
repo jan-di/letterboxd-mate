@@ -72,19 +72,29 @@ a pending task, the end of a throttle window, or 60 s. `NOTIFY` is only a hint t
   not from timers held in memory: a periodic job is due when no task with its `dedupe_key` was created
   within its interval, so restarts neither lose nor duplicate runs. (This is why finished tasks are kept
   for far longer than any interval.)
-- **Global periodic jobs** are defined in code. So far: `housekeeping.purge_tasks`, daily.
+- **Global periodic jobs** are defined in code. So far: `housekeeping.purge_tasks` and
+  `housekeeping.purge_messages` ([retention](channels.md#messages)) and
+  `housekeeping.purge_activity` (cached member activity older than 7 days), all daily.
 - **Action runs**: each [action type](actions.md) defines the task type and the interval of its runs.
   Per **enabled** action of the type, a due run is enqueued with the `dedupe_key`
-  `<task type>:<action id>`. Disabled actions are not scheduled. The action types' triggers are still
-  *Placeholder* (see [actions.md](actions.md)), so no action runs yet.
+  `<task type>:<action id>`. Disabled actions are not scheduled. So far:
+
+  | Action type | Task type | Interval |
+  | --- | --- | --- |
+  | `track_list` | `action.track_list.run` | 1 hour |
+  | `track_dynamic_list` | `action.track_dynamic_list.run` | 1 hour |
+  | `activity` | `action.activity.run` | 2 minutes |
+
+  The other types' triggers are still *Placeholder*, so they do not run.
 
 ## Messages and channels
 
-*Placeholder, specified with the first action that produces messages.* Intended shape (outbox):
-an action run writes its messages (the app feed is written directly) and, in the **same
-transaction**, enqueues one delivery task per external channel into that channel's queue, with the
-channel's destination as `throttle_key`. A failing external channel therefore never blocks or loses
-the others (see [channels.md](channels.md)).
+An action run writes its [messages](channels.md#messages) (this is also what the app feed shows)
+and, in the **same transaction**, enqueues one task `channel.deliver` per external channel of the
+Workspace and message, into that channel's queue, with the channel's destination as
+`throttle_key`. The payload holds the message id and the channel, never the message content. A
+failing external channel therefore never blocks or loses the others (see
+[channels.md](channels.md)). There are no external channels yet.
 
 ## Heartbeat
 

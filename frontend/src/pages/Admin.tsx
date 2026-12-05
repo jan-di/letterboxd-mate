@@ -5,6 +5,7 @@ import {
   ApiError,
   type CacheKind,
   type CachedCinema,
+  type CachedEntry,
   type CachedLetterboxdList,
   type CachedLetterboxdUser,
 } from "../api";
@@ -315,7 +316,118 @@ function ListsCache() {
   );
 }
 
-const KINDS = ["letterboxd-users", "kinoheld-cinemas", "letterboxd-lists"] as const;
+/** Read-only browser for cache kinds shown as a plain table (films, rankings, next unwatched). */
+function GenericCache({ kind }: { kind: string }) {
+  const { t, formatDateTime } = useI18n();
+  const [q, setQ] = useState("");
+  const [query, setQuery] = useState(""); // debounced q
+  const [offset, setOffset] = useState(0);
+  const [data, setData] = useState<{ total: number; items: CachedEntry[] } | null>(null);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setQuery(q);
+      setOffset(0);
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [q]);
+
+  useEffect(() => {
+    let current = true;
+    api
+      .adminCachedEntries(kind, query, PAGE, offset)
+      .then((d) => current && (setData(d), setError("")))
+      .catch((e) => current && setError(e instanceof ApiError ? e.message : t("common.requestFailed")));
+    return () => {
+      current = false;
+    };
+  }, [kind, query, offset, t]);
+
+  return (
+    <>
+      <label>
+        {t("admin.search")}
+        <input
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          placeholder={t("admin.searchKeyPlaceholder")}
+          maxLength={100}
+        />
+      </label>
+      {error && <p className="error">{error}</p>}
+      {data === null ? (
+        <p className="muted">{t("common.loading")}</p>
+      ) : data.items.length === 0 ? (
+        <p className="muted">{t("admin.noEntries")}</p>
+      ) : (
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>{t("admin.colKey")}</th>
+                <th>{t("admin.colSummary")}</th>
+                <th>{t("admin.colFetched")}</th>
+                <th>{t("admin.colWorkspaces")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.items.map((e) => (
+                <tr key={e.key}>
+                  <td>
+                    <code>{e.key}</code>
+                  </td>
+                  <td>{e.summary}</td>
+                  <td>
+                    {formatDateTime(e.fetched_at)}
+                    {e.stale && <span className="muted"> {t("admin.stale")}</span>}
+                  </td>
+                  <td>{e.workspace_count ?? "–"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {data && data.total > PAGE && (
+        <p className="row">
+          <button className="secondary" disabled={offset === 0} onClick={() => setOffset(offset - PAGE)}>
+            {t("admin.prev")}
+          </button>
+          <span className="muted">
+            {t("admin.range", { from: offset + 1, to: Math.min(offset + PAGE, data.total), total: data.total })}
+          </span>
+          <button
+            className="secondary"
+            disabled={offset + PAGE >= data.total}
+            onClick={() => setOffset(offset + PAGE)}
+          >
+            {t("admin.next")}
+          </button>
+        </p>
+      )}
+    </>
+  );
+}
+
+const GENERIC_KINDS = [
+  "letterboxd-films",
+  "letterboxd-film-stats",
+  "letterboxd-activity",
+  "letterboxd-rankings",
+  "letterboxd-unwatched",
+];
+
+const KINDS = [
+  "letterboxd-users",
+  "kinoheld-cinemas",
+  "letterboxd-lists",
+  "letterboxd-films",
+  "letterboxd-film-stats",
+  "letterboxd-activity",
+  "letterboxd-rankings",
+  "letterboxd-unwatched",
+] as const;
 
 /** One cache kind, chosen in the admin menu (`/admin/cache/:kind`). */
 export default function Admin() {
@@ -336,7 +448,9 @@ export default function Admin() {
   const ttl = (seconds: number) =>
     seconds % 86400 === 0
       ? formatNumber(seconds / 86400, { style: "unit", unit: "day", unitDisplay: "short" })
-      : formatNumber(Math.round(seconds / 3600), { style: "unit", unit: "hour", unitDisplay: "short" });
+      : seconds % 3600 === 0
+        ? formatNumber(seconds / 3600, { style: "unit", unit: "hour", unitDisplay: "short" })
+        : formatNumber(Math.round(seconds / 60), { style: "unit", unit: "minute", unitDisplay: "short" });
 
   return (
     <>
@@ -352,6 +466,7 @@ export default function Admin() {
         {kind === "letterboxd-users" && <LetterboxdUsersCache />}
         {kind === "kinoheld-cinemas" && <CinemasCache />}
         {kind === "letterboxd-lists" && <ListsCache />}
+        {GENERIC_KINDS.includes(kind) && <GenericCache kind={kind} />}
       </section>
     </>
   );

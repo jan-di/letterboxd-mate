@@ -1,3 +1,5 @@
+from datetime import UTC, datetime
+
 import httpx
 import pytest
 
@@ -150,3 +152,138 @@ async def test_get_list_and_search_lists():
     found = await client.search_lists("top")
     assert [x.id for x in found] == ["abc12"]
     assert seen[-1].url.params["include"] == "ListSearchItem"
+
+
+def film(i: str, name: str = "Film") -> dict:
+    return {
+        "id": i,
+        "name": name,
+        "releaseYear": 1999,
+        "poster": {
+            "sizes": [
+                {"width": 70, "height": 105, "url": "https://img/70.jpg"},
+                {"width": 500, "height": 750, "url": "https://img/500.jpg"},
+            ]
+        },
+    }
+
+
+async def test_get_film_keeps_largest_poster_and_builds_link():
+    client, _ = make_client(lambda r: httpx.Response(200, json=film("f1", "Heat")))
+    f = await client.get_film("f1")
+    assert (f.name, f.release_year, f.poster_url) == ("Heat", 1999, "https://img/500.jpg")
+    assert f.url == "https://boxd.it/f1"
+
+
+async def test_list_version_is_kept_as_text():
+    body = {"id": "l1", "name": "L", "filmCount": 3, "version": 7, "owner": MEMBER}
+    client, _ = make_client(lambda r: httpx.Response(200, json=body))
+    assert (await client.get_list("l1")).version == "7"
+
+
+async def test_list_films_follows_cursor_and_filters_unwatched():
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.path.endswith("/list/l1/entries")
+        q = request.url.params
+        assert q["member"] == "m1" and q["memberRelationship"] == "NotWatched"
+        if "cursor" not in q:
+            return httpx.Response(
+                200, json={"next": "c2", "items": [{"film": film("a")}, {"film": film("b")}]}
+            )
+        return httpx.Response(200, json={"items": [{"film": film("c")}]})
+
+    client, seen = make_client(handler)
+    films = await client.list_films("l1", unwatched_by="m1")
+    assert [f.id for f in films] == ["a", "b", "c"]
+    assert seen[-1].url.params["cursor"] == "c2"
+
+
+async def test_films_stops_at_limit_and_asks_only_for_what_is_missing():
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.params["sort"] == "FilmPopularity"
+        n = int(request.url.params["perPage"])
+        return httpx.Response(
+            200, json={"next": "more", "items": [film(f"f{i}") for i in range(n)]}
+        )
+
+    client, seen = make_client(handler)
+    films = await client.films("FilmPopularity", limit=150)
+    assert len(films) == 150
+    pages = [r for r in seen if r.url.path.endswith("/films")]
+    assert [r.url.params["perPage"] for r in pages] == ["100", "50"]
+
+
+async def test_first_unwatched_of_films_uses_one_item():
+    client, seen = make_client(lambda r: httpx.Response(200, json={"items": [film("x")]}))
+    assert [f.id for f in await client.films("FilmName", unwatched_by="m1", limit=1)] == ["x"]
+    assert seen[-1].url.params["perPage"] == "1"
+
+
+def activity(kind: str, when: str, **extra) -> dict:
+    return {"type": kind, "whenCreated": when, "member": MEMBER, **extra}
+
+
+async def test_member_activity_stops_at_since_and_asks_for_own_supported_types():
+    pages = {
+        None: {
+            "next": "c2",
+            "items": [
+                activity("FilmLikeActivity", "2026-01-03T10:00:00Z", film=film("a")),
+                activity("WatchlistActivity", "2026-01-02T10:00:00Z", film=film("b")),
+            ],
+        },
+        "c2": {
+            "items": [
+                activity("FilmRatingActivity", "2026-01-01T10:00:00Z", film=film("c"), rating=4.5),
+                activity("FilmLikeActivity", "2025-12-31T10:00:00Z", film=film("d")),
+            ]
+        },
+    }
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.path.endswith("/member/m1/activity")
+        assert request.url.params["where"] == "OwnActivity"
+        assert request.url.params.get_list("include")[0] == "DiaryEntryActivity"
+        return httpx.Response(200, json=pages[request.url.params.get("cursor")])
+
+    client, _ = make_client(handler)
+    since = datetime(2026, 1, 1, 10, tzinfo=UTC)
+    items = await client.member_activity("m1", since=since)
+    assert [i.film.id for i in items] == ["a", "b", "c"]  # "c" is exactly at `since`
+    assert items[2].rating == 4.5
+
+
+async def test_member_activity_parses_log_entries_and_plain_text_review():
+    entry = {
+        "film": {**film("f", "Heat"), "directors": [{"name": "Michael Mann"}, {"name": "X"}]},
+        "rating": 4.0,
+        "like": True,
+        "diaryDetails": {"rewatch": True},
+        "review": {
+            "text": "<p>Great &amp; tense.</p><p>See it<br />twice</p>",
+            "containsSpoilers": True,
+        },
+        "tags2": [{"displayTag": "Noir"}],
+    }
+    body = {"items": [activity("DiaryEntryActivity", "2026-01-01T10:00:00Z", diaryEntry=entry)]}
+    client, _ = make_client(lambda r: httpx.Response(200, json=body))
+    (item,) = await client.member_activity("m1")
+    log = item.diary_entry
+    assert log is not None
+    assert [d.name for d in log.film.directors] == ["Michael Mann", "X"]
+    assert (log.rating, log.like, log.diary_details.rewatch) == (4.0, True, True)
+    assert log.review.text == "Great & tense.\nSee it\ntwice"
+    assert log.review.contains_spoilers is True
+    assert [t.display_tag for t in log.tags] == ["Noir"]
+
+
+async def test_film_statistics():
+    body = {
+        "rating": 3.9,
+        "counts": {"watches": 1200, "likes": 300, "reviews": 40, "lists": 5},
+        "ratingsHistogram": [{"rating": 0.5, "count": 3}, {"rating": 1.0, "count": 9}],
+    }
+    client, _ = make_client(lambda r: httpx.Response(200, json=body))
+    stats = await client.film_statistics("f")
+    assert (stats.rating, stats.counts.watches, stats.counts.reviews) == (3.9, 1200, 40)
+    assert [b.count for b in stats.histogram] == [3, 9]

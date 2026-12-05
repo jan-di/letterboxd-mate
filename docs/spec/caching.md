@@ -34,6 +34,36 @@ need hot data.
     added to an action (always fetched fresh at that moment); searching does not cache.
   - Letterboxd list (display snapshot: name, owner, number of films): **1 day**. Stored when a
     list is selected for an action (always fetched fresh at that moment); searching does not cache.
+  - Letterboxd film details (name, release year, poster URL): **30 days**. Stored when a film
+    is first needed for a message.
+  - Letterboxd list (snapshot): additionally carries the list's **version**, which changes when
+    the list changes; see rankings.
+  - Rankings (ordered film ids of a source, see [Next unwatched
+    tracking](actions.md#next-unwatched-tracking)): a **list** ranking is valid as long as the
+    list's version is unchanged (at most **7 days**, as a safety net; **1 hour** if the API gives
+    no version). A **dynamic list** ranking (per order and limit) is valid for **1 hour**. In
+    both cases it is refetched immediately when a film that must be in it is missing.
+  - Next unwatched film of a Letterboxd user for a source: valid only for the **shared fetching
+    window** below (10 minutes).
+  - Letterboxd film statistics (average rating, counts, ratings histogram): **1 day**. Fetched
+    when an activity message needs them.
+  - Letterboxd member activity: items are kept for **7 days** (they are only needed until every
+    action has seen them); a member's activity is fetched at most once per **shared window of 1
+    minute**, and only what is newer than the newest item already cached.
 - **Browsable**: every cache kind is listed in the read-only [admin cache browser](admin.md).
 - **Open question**: further TTL values and cleanup of unused cache entries; to be specified when
   each data kind is first implemented.
+
+## Shared fetching
+
+Cached data is global (see *Identity*), and so are the requests. Several actions, in the same or in
+different Workspaces, may need the same remote data: three Workspaces following the same list
+need its ranking once, not three times; two Workspaces tracking the same Letterboxd user on the
+same list ask once for that user's next unwatched film.
+
+For data that must not be served from an old cache (a list's version, the next unwatched film)
+the rule is a **shared window of 10 minutes**: a copy fetched within the window by any action is
+used by the others; otherwise it is fetched again. The window is much shorter than the interval
+of the runs (1 hour), so a run never works with data older than its own previous run: changes
+are always seen at the next run. Tasks run one at a time (see [worker.md](worker.md)), so two
+runs never fetch the same thing concurrently.

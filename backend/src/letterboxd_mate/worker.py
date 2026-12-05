@@ -7,6 +7,7 @@ import asyncio
 import logging
 import signal
 import time
+import uuid
 from collections.abc import Awaitable, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
@@ -19,7 +20,10 @@ from .config import Settings
 from .db import make_engine, make_sessionmaker, wait_for_db
 from .kinoheld import KinoheldClient
 from .letterboxd import LetterboxdClient
-from .models import Task
+from .messaging import channels
+from .models import Message, Task
+from .services import activity, activity_cache, tracking
+from .services import messages as messages_svc
 from .services import tasks as svc
 
 log = logging.getLogger(__name__)
@@ -85,14 +89,70 @@ class ActionSchedule:
     queue: str = "default"
 
 
-PERIODIC = [Periodic("housekeeping.purge_tasks", timedelta(days=1))]
-ACTION_SCHEDULES: list[ActionSchedule] = []  # filled as action types get their trigger specified
+PERIODIC = [
+    Periodic("housekeeping.purge_tasks", timedelta(days=1)),
+    Periodic("housekeeping.purge_messages", timedelta(days=1)),
+    Periodic("housekeeping.purge_activity", timedelta(days=1)),
+]
+# Filled as action types get their trigger specified (docs/spec/worker.md#scheduler).
+ACTION_SCHEDULES = [
+    ActionSchedule("track_list", "action.track_list.run", timedelta(hours=1)),
+    ActionSchedule("track_dynamic_list", "action.track_dynamic_list.run", timedelta(hours=1)),
+    ActionSchedule("activity", "action.activity.run", timedelta(minutes=2)),
+]
 
 
 @handler("housekeeping.purge_tasks")
 async def purge_tasks(db: AsyncSession, task: Task, ctx: WorkerContext) -> None:
     n = await svc.purge(db, timedelta(days=ctx.settings.task_retention_days))
     log.info("Purged %d finished tasks", n)
+
+
+@handler("housekeeping.purge_messages")
+async def purge_messages(db: AsyncSession, task: Task, ctx: WorkerContext) -> None:
+    n = await messages_svc.purge(db, timedelta(days=ctx.settings.message_retention_days))
+    log.info("Purged %d old messages", n)
+
+
+@handler("housekeeping.purge_activity")
+async def purge_activity(db: AsyncSession, task: Task, ctx: WorkerContext) -> None:
+    n = await activity_cache.purge(db, activity_cache.ACTIVITY_RETENTION)
+    log.info("Purged %d cached activity items", n)
+
+
+async def _run_activity(db: AsyncSession, task: Task, ctx: WorkerContext) -> None:
+    if ctx.letterboxd is None:
+        raise RuntimeError("The Letterboxd integration is not configured.")
+    n = await activity.run(db, ctx.letterboxd, uuid.UUID(task.payload["action_id"]))
+    log.info("Action %s produced %d messages", task.payload["action_id"], n)
+
+
+handler("action.activity.run")(_run_activity)
+
+
+async def _run_track(db: AsyncSession, task: Task, ctx: WorkerContext) -> None:
+    if ctx.letterboxd is None:
+        raise RuntimeError("The Letterboxd integration is not configured.")
+    n = await tracking.run(db, ctx.letterboxd, uuid.UUID(task.payload["action_id"]))
+    log.info("Action %s produced %d messages", task.payload["action_id"], n)
+
+
+handler("action.track_list.run")(_run_track)
+handler("action.track_dynamic_list.run")(_run_track)
+
+
+@handler(messages_svc.DELIVER_TASK)
+async def deliver_message(db: AsyncSession, task: Task, ctx: WorkerContext) -> None:
+    """Hand a stored message to an external channel's handler."""
+    message = await db.get(Message, uuid.UUID(task.payload["message_id"]))
+    if message is None:  # purged or its workspace was deleted: nothing to deliver
+        return
+    kind = task.payload["kind"]
+    channel_handler = channels.HANDLERS.get(kind)
+    if channel_handler is None:
+        raise RuntimeError(f"No handler for channel type {kind!r}")
+    channel = channels.Channel(kind, task.payload["destination"])
+    await channel_handler.deliver(db, message, channel, ctx)
 
 
 class WorkerAlreadyRunning(RuntimeError):

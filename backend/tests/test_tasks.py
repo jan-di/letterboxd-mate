@@ -207,11 +207,14 @@ async def test_purge_removes_only_old_finished_tasks(worker, db, seen):
 async def test_purge_handler_is_scheduled(worker, db):
     worker.periodic = w.PERIODIC
     await worker.schedule_once()
-    (t,) = await all_tasks(db)
-    assert (t.type, t.dedupe_key) == ("housekeeping.purge_tasks", "housekeeping.purge_tasks")
-    await worker.run_next()
-    (t,) = await all_tasks(db)
-    assert t.status == "done"
+    assert {t.type for t in await all_tasks(db)} == {
+        "housekeeping.purge_tasks",
+        "housekeeping.purge_messages",
+        "housekeeping.purge_activity",
+    }
+    for _ in range(3):
+        await worker.run_next()
+    assert {t.status for t in await all_tasks(db)} == {"done"}
 
 
 async def test_second_worker_is_refused(settings, app):

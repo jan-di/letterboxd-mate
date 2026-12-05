@@ -29,6 +29,15 @@ Kinds so far (the menu lists them in this order, grouped by service):
 | `letterboxd-users` | Letterboxd member profile snapshots | username, display name, Letterboxd id |
 | `letterboxd-lists` | Letterboxd list snapshots | name, owner, Letterboxd id |
 | `kinoheld-cinemas` | Kinoheld cinema (venue) snapshots | name, city, Kinoheld id |
+| `letterboxd-films` | Letterboxd film details | name, Letterboxd id |
+| `letterboxd-rankings` | Ordered film ids of list and dynamic list sources: key, number of films, list version | key |
+| `letterboxd-film-stats` | Letterboxd film statistics | Letterboxd id |
+| `letterboxd-activity` | Per member: when the activity was last fetched, the newest cached item, number of cached items | Letterboxd id |
+| `letterboxd-unwatched` | Short-lived next unwatched film per user and source | source key, user id |
+
+The last five are shown as a generic table (key, summary, fetched, stale). The number of
+Workspaces is shown for rankings and next unwatched entries (actions using that source); it does
+not apply to films.
 
 ## Tasks
 

@@ -7,11 +7,14 @@ from .errors import (
     RateLimited,
     Unavailable,
 )
-from .models import ListSummary, MemberSummary
+from .models import ActivityItem, FilmStatistics, FilmSummary, ListSummary, MemberSummary
 
 __all__ = [
+    "ActivityItem",
     "AuthFailed",
+    "FilmStatistics",
     "InvalidRequest",
+    "FilmSummary",
     "LetterboxdClient",
     "LetterboxdError",
     "ListSummary",

@@ -13,6 +13,7 @@ from .api import (
     routes_admin,
     routes_auth,
     routes_letterboxd_users,
+    routes_messages,
     routes_workspaces,
 )
 from .api.ratelimit import LoginThrottle
@@ -88,6 +89,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(routes_workspaces.router)
     app.include_router(routes_letterboxd_users.router)
     app.include_router(routes_actions.router)
+    app.include_router(routes_messages.router)
     _mount_frontend(app, settings.static_dir)
     return app
 

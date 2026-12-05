@@ -141,7 +141,122 @@ class LetterboxdList(Base):
     owner_username: Mapped[str] = mapped_column(String(64))
     owner_display_name: Mapped[str] = mapped_column(String(200))
     film_count: Mapped[int] = mapped_column(Integer)
+    # Changes whenever the list changes; None if the API gave none (see letterboxd-api.md).
+    version: Mapped[str | None] = mapped_column(String(32), default=None)
     fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class LetterboxdFilm(Base):
+    """Cached film details, keyed by Letterboxd id and shared across workspaces."""
+
+    __tablename__ = "letterboxd_films"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)  # the Letterboxd id
+    name: Mapped[str] = mapped_column(String(300))
+    release_year: Mapped[int | None] = mapped_column(Integer)
+    poster_url: Mapped[str | None] = mapped_column(String(500))
+    fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class LetterboxdRanking(Base):
+    """Cached ordered film ids of a source (a list, or a dynamic list's order and limit),
+    shared across workspaces (docs/spec/caching.md).
+    `key`: `list:<id>` or `films:<sort>:<limit>`."""
+
+    __tablename__ = "letterboxd_rankings"
+
+    key: Mapped[str] = mapped_column(String(100), primary_key=True)
+    film_ids: Mapped[list[str]] = mapped_column(ARRAY(String(32)))
+    version: Mapped[str | None] = mapped_column(String(32), default=None)  # lists only
+    fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class LetterboxdUnwatched(Base):
+    """Short-lived cache of a user's next unwatched film in a source (the shared fetching
+    window of docs/spec/caching.md). `source`: `list:<id>` or `films:<sort>`."""
+
+    __tablename__ = "letterboxd_unwatched"
+
+    source: Mapped[str] = mapped_column(String(100), primary_key=True)
+    letterboxd_id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    film_id: Mapped[str | None] = mapped_column(String(32), default=None)  # None: has seen all
+    fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class LetterboxdFilmStats(Base):
+    """Cached film statistics, keyed by Letterboxd id and shared across workspaces."""
+
+    __tablename__ = "letterboxd_film_stats"
+
+    film_id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    rating: Mapped[float | None] = mapped_column(Float)  # average
+    watches: Mapped[int] = mapped_column(Integer)
+    likes: Mapped[int] = mapped_column(Integer)
+    reviews: Mapped[int] = mapped_column(Integer)
+    histogram: Mapped[list[int]] = mapped_column(ARRAY(Integer))  # per half star, ascending
+    fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class LetterboxdActivity(Base):
+    """A cached item of a member's own activity (docs/spec/caching.md), shared across
+    workspaces. `type` is our activity type id (services.actions.ACTIVITY_TYPES); `data` is
+    `services.activity_cache.ActivityData`."""
+
+    __tablename__ = "letterboxd_activity"
+
+    member_id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    when_created: Mapped[datetime] = mapped_column(DateTime(timezone=True), primary_key=True)
+    type: Mapped[str] = mapped_column(String(16), primary_key=True)
+    film_id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    data: Mapped[dict] = mapped_column(JSONB)
+
+
+class LetterboxdActivitySync(Base):
+    """When a member's activity was last fetched and the newest item seen then."""
+
+    __tablename__ = "letterboxd_activity_sync"
+
+    member_id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    newest_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
+    fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class ActionUserState(Base):
+    """What a track action last announced for a Letterboxd user (docs/spec/actions.md)."""
+
+    __tablename__ = "action_user_state"
+
+    action_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("actions.id", ondelete="CASCADE"), primary_key=True
+    )
+    letterboxd_id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    film_id: Mapped[str | None] = mapped_column(String(32), default=None)  # None: done
+    rank: Mapped[int | None] = mapped_column(Integer, default=None)
+    # `activity` actions: creation time of the newest activity handled (None: none seen yet).
+    latest_activity_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), default=None
+    )
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class Message(Base):
+    """A message produced by an action (docs/spec/channels.md#messages); also the app feed."""
+
+    __tablename__ = "messages"
+    __table_args__ = (
+        Index("ix_messages_feed", "workspace_id", "created_at", "id"),
+        Index("ix_messages_created", "created_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    workspace_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("workspaces.id", ondelete="CASCADE"))
+    action_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("actions.id", ondelete="SET NULL"), default=None
+    )
+    type: Mapped[str] = mapped_column(String(50))
+    version: Mapped[int] = mapped_column(Integer)
+    payload: Mapped[dict] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class Action(Base):

@@ -35,6 +35,8 @@ export interface I18n {
   setLang: (l: Lang) => void;
   t: (key: Key, params?: Params) => string;
   formatDateTime: (iso: string) => string;
+  /** "5 minutes ago"; older than a month: the date. */
+  formatRelative: (iso: string) => string;
   formatNumber: (n: number, options?: Intl.NumberFormatOptions) => string;
 }
 
@@ -67,6 +69,15 @@ export function I18nProvider({ children }: { children: ReactNode }) {
         ),
       formatDateTime: (iso) =>
         new Intl.DateTimeFormat(lang, { dateStyle: "medium", timeStyle: "short" }).format(new Date(iso)),
+      formatRelative: (iso) => {
+        const seconds = (Date.now() - new Date(iso).getTime()) / 1000;
+        const rtf = new Intl.RelativeTimeFormat(lang, { numeric: "auto" });
+        if (seconds < 45) return rtf.format(0, "second"); // "now"
+        if (seconds < 3600) return rtf.format(-Math.round(seconds / 60), "minute");
+        if (seconds < 86400) return rtf.format(-Math.round(seconds / 3600), "hour");
+        if (seconds < 30 * 86400) return rtf.format(-Math.round(seconds / 86400), "day");
+        return new Intl.DateTimeFormat(lang, { dateStyle: "medium" }).format(new Date(iso));
+      },
       formatNumber: (n, options) => new Intl.NumberFormat(lang, options).format(n),
     }),
     [lang, setLang],

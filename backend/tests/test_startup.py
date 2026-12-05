@@ -12,6 +12,9 @@ async def test_startup_applies_migrations():
         await conn.execute(
             text(
                 "DROP TABLE IF EXISTS worker_heartbeat, tasks, action_letterboxd_users,"
+                " messages, action_user_state, letterboxd_films, letterboxd_rankings,"
+                " letterboxd_unwatched, letterboxd_film_stats, letterboxd_activity,"
+                " letterboxd_activity_sync,"
                 " action_cinemas, actions,"
                 " kinoheld_cinemas, letterboxd_lists,"
                 " workspace_letterboxd_users, letterboxd_users,"

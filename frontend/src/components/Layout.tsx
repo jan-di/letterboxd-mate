@@ -126,6 +126,11 @@ const ADMIN_MENU: { group: string; items: { to: string; label: string }[] }[] = 
       { to: "/admin/cache/letterboxd-users", label: "admin.kind.letterboxd-users" },
       { to: "/admin/cache/letterboxd-lists", label: "admin.kind.letterboxd-lists" },
       { to: "/admin/cache/kinoheld-cinemas", label: "admin.kind.kinoheld-cinemas" },
+      { to: "/admin/cache/letterboxd-films", label: "admin.kind.letterboxd-films" },
+      { to: "/admin/cache/letterboxd-film-stats", label: "admin.kind.letterboxd-film-stats" },
+      { to: "/admin/cache/letterboxd-activity", label: "admin.kind.letterboxd-activity" },
+      { to: "/admin/cache/letterboxd-rankings", label: "admin.kind.letterboxd-rankings" },
+      { to: "/admin/cache/letterboxd-unwatched", label: "admin.kind.letterboxd-unwatched" },
     ],
   },
 ];
