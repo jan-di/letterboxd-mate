@@ -1,45 +1,30 @@
-# letterboxd-mate
+<p align="center">
+  <img src="frontend/public/favicon.svg" alt="letterboxd-mate logo" width="96" height="96">
+</p>
 
-Personal Letterboxd companion (Kinoheld cinema data + Telegram), with a small web UI.
-Invite-only, built for a handful of users.
+<h1 align="center">letterboxd-mate</h1>
 
-**Stack:** Python 3.15 · FastAPI · SQLAlchemy 2 (async) + Alembic · Postgres · React + Vite · uv · pnpm
+<p align="center">A personal Letterboxd companion: cinema program and Letterboxd activity, delivered via Telegram.</p>
 
-## Layout
+## What is it?
 
-| Path | What |
-| --- | --- |
-| `backend/` | FastAPI app, `mate` operator CLI, migrations, tests |
-| `frontend/` | React SPA (login, register via invite, home) |
-| `Dockerfile` | One image: builds the SPA, serves it from the API process |
-| `compose.yaml` | Dev Postgres |
+letterboxd-mate combines [Letterboxd](https://letterboxd.com) with cinema data from
+[Kinoheld](https://www.kinoheld.de) and notifies you through Telegram. A small web UI is used to
+configure it.
 
-## Local development
+- **Workspaces** bundle everything that belongs together: members (Managers and Viewers), the
+  Letterboxd users being observed, channels and actions.
+- **Letterboxd users** are the accounts a Workspace keeps an eye on.
+- **Channels** are where messages go, e.g. a Telegram chat.
+- **Actions** are what a Workspace does, e.g. posting the cinema program for the films you care about.
 
-In VS Code: install the recommended extensions, copy the env file (first command below), then click
-**▶ Start Dev** in the status bar (or run the task *Start all Dev Services*). It starts Postgres,
-the backend, the worker and the frontend, each in its own terminal. The CLI/manual steps are:
+It is invite-only and built for a handful of users, so it favours simplicity over scale. The full
+product concept is in [docs/spec/](docs/spec/README.md).
 
-```sh
-cp backend/.env.example backend/.env
-docker compose up -d db                  # Postgres
+## Contributing
 
-cd backend
-uv sync
-uv run mate user create jan --admin      # prompts for password
-uv run mate serve --reload --port 8000
-uv run mate worker --reload              # second terminal: background worker, restarts on code changes
-
-cd ../frontend                           # another terminal
-pnpm install
-pnpm dev                                 # http://localhost:5173, proxies /api to :8000
-```
-
-Postgres data lives in `docker/data/postgres/` (bind mount, gitignored). To reset the dev database:
-`docker compose down && rm -rf docker/data`.
-
-Tests: `cd backend && uv run pytest` (needs the compose Postgres; override with `MATE_TEST_DATABASE_URL`).
-Lint: `uv run ruff check . && uv run ruff format .`
+Local setup, development workflow and conventions are in [CONTRIBUTING.md](CONTRIBUTING.md).
+Notable changes are listed in [CHANGELOG.md](CHANGELOG.md).
 
 ## Operating
 
@@ -89,7 +74,19 @@ docker run --env-file .env.prod -p 8000:8000 letterboxd-mate
 CI (`.github/workflows/docker.yml`) builds a multi-arch (`linux/amd64`, `linux/arm64`) image and pushes it to
 `ghcr.io/jan-di/letterboxd-mate`: `edge` and `sha-…` for `main`, `1.2.3` / `1.2` for `v*` tags. Pull requests only build.
 
-The app applies pending migrations on startup. The `compose.yaml` Postgres is for development only; in production point `MATE_DATABASE_URL` at your own database.
+For a complete setup use the hardened [docker/compose.yml](docker/compose.yml) (Postgres, API and worker):
+
+```sh
+cp docker/.env.example docker/.env      # fill in POSTGRES_PASSWORD, MATE_PUBLIC_URL, tokens
+docker compose -f docker/compose.yml up -d
+docker compose -f docker/compose.yml exec app mate user create NAME --admin
+```
+
+It runs everything as an unprivileged user with all capabilities dropped, `no-new-privileges`, a read-only
+root filesystem, resource limits and an internal-only database network. The app is published on
+`127.0.0.1:8000` only, for your reverse proxy.
+
+The app applies pending migrations on startup. The root `compose.yaml` Postgres is for development only; otherwise point `MATE_DATABASE_URL` at your own database.
 Run it behind a TLS-terminating reverse proxy and set `MATE_PUBLIC_URL` to the `https://` address.
 
 ## Security notes
@@ -98,3 +95,7 @@ Run it behind a TLS-terminating reverse proxy and set `MATE_PUBLIC_URL` to the `
   is stored in Postgres, so sessions are revocable and a DB leak doesn't expose live tokens.
 - CSRF: state-changing `/api` calls must carry `X-Mate-CSRF: 1` (the SPA does this).
 - Login throttle: 5 failures per username per 15 min, in memory (single process; resets on restart).
+
+## License
+
+[MIT](LICENSE). See [CHANGELOG.md](CHANGELOG.md) for notable changes.

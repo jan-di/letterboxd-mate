@@ -1,0 +1,94 @@
+# Production deployment: Postgres + API/SPA + background worker, all hardened.
+#
+#   cp docker/.env.example docker/.env     # then fill it in
+#   docker compose -f docker/compose.yml up -d
+#
+# The app listens on 127.0.0.1:8000 only; put a TLS-terminating reverse proxy in front of it and set
+# MATE_PUBLIC_URL to its https:// address. (Local development uses ../compose.yaml instead.)
+
+x-base: &base
+  restart: unless-stopped
+  init: true
+  security_opt:
+    - no-new-privileges:true
+  cap_drop:
+    - ALL
+  read_only: true
+  pids_limit: 256
+
+x-app: &app
+  <<: *base
+  image: ghcr.io/jan-di/letterboxd-mate:${MATE_IMAGE_TAG:-latest}
+  user: "1000:1000"   # the unprivileged `mate` user baked into the image
+  tmpfs:
+    - /tmp:size=64m,noexec,nosuid,nodev
+  networks: [database, internet]
+  environment:
+    MATE_DATABASE_URL: postgresql://mate:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in docker/.env}@db:5432/mate
+    MATE_PUBLIC_URL: ${MATE_PUBLIC_URL:?set MATE_PUBLIC_URL in docker/.env}
+    MATE_LETTERBOXD_CLIENT_ID: ${MATE_LETTERBOXD_CLIENT_ID:-}
+    MATE_LETTERBOXD_CLIENT_SECRET: ${MATE_LETTERBOXD_CLIENT_SECRET:-}
+    MATE_TELEGRAM_BOT_TOKEN: ${MATE_TELEGRAM_BOT_TOKEN:-}
+    MATE_TELEGRAM_BOT_NAME: ${MATE_TELEGRAM_BOT_NAME:-Letterboxd Mate}
+
+services:
+  db:
+    <<: *base
+    image: postgres:19-alpine
+    # The entrypoint starts as root to fix ownership of the data dir, then drops to `postgres`.
+    # Only the capabilities needed for that step are added back.
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    environment:
+      POSTGRES_USER: mate
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in docker/.env}
+      POSTGRES_DB: mate
+    volumes:
+      - postgres:/var/lib/postgresql   # PG 18+ image layout: mount the parent dir
+    tmpfs:
+      - /tmp:size=64m,noexec,nosuid,nodev
+      - /run/postgresql:size=1m,noexec,nosuid,nodev
+    networks: [database]
+    shm_size: 128mb
+    stop_grace_period: 30s
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mate -d mate"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 20s
+
+  app:
+    <<: *app
+    command: ["mate", "serve"]
+    ports:
+      - "127.0.0.1:8000:8000"   # reverse proxy on the host; never expose directly
+    depends_on:
+      db:
+        condition: service_healthy
+    mem_limit: 512m
+    cpus: 1.0
+
+  # Exactly one worker may run (a second one refuses to start): do not scale this service.
+  # It does not migrate, so it waits for the app (which migrates on startup) to be healthy.
+  worker:
+    <<: *app
+    command: ["mate", "worker"]
+    depends_on:
+      app:
+        condition: service_healthy
+    healthcheck:   # replaces the image's HTTP check, the worker serves no port
+      test: ["CMD", "mate", "worker", "--check"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+    mem_limit: 256m
+    cpus: 0.5
+
+networks:
+  database:
+    internal: true   # no route to the outside: the db can only be reached by app and worker
+  internet:          # outbound access for app and worker (Letterboxd, Kinoheld, Telegram)
+
+volumes:
+  postgres:

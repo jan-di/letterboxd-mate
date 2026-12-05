@@ -52,3 +52,7 @@ pnpm build                                   # typecheck + build
 - State-changing `/api` requests require the `X-Mate-CSRF: 1` header (the SPA client sets it).
 - Tokens (sessions, invites) are stored hashed; never log or store raw tokens.
 - Registration is invite-only: users are created via `mate user create` or an invite link.
+- Changelog: record relevant changes (new functionality, notable fixes, changes of business logic) in
+  `CHANGELOG.md` under `## [Unreleased]` ([Keep a Changelog](https://keepachangelog.com/en/1.1.0/) format:
+  Added / Changed / Deprecated / Removed / Fixed / Security), in the same change. Skip purely internal
+  refactorings, tests and formatting.
