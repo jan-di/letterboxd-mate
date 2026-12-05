@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { RelativeTime } from "../components/RelativeTime";
 import {
   api,
   ApiError,
@@ -390,9 +391,13 @@ function ActionBlock({
           )}
         </span>
         {userIds && <AvatarStack users={users.filter((u) => userIds.includes(u.id))} />}
-        <span className={`tag state${draft.enabled ? " on" : ""}`}>
-          {draft.enabled ? t("actions.enabled") : t("actions.disabled")}
-        </span>
+        {!draft.enabled ? (
+          <span className="tag state">{t("actions.disabled")}</span>
+        ) : (
+          <span className={`tag state${action.last_ok === false ? " bad" : " on"}`}>
+            {action.last_ok === null ? t("actions.enabled") : action.last_ok ? t("channels.ok") : t("channels.failed")}
+          </span>
+        )}
       </button>
 
       {open && (
@@ -512,6 +517,12 @@ function ActionBlock({
           )}
 
           {action.type === "cinema_program" && <p className="muted">{t("actions.notRunning")}</p>}
+          {action.last_attempt_at && (
+            <p className={action.last_ok ? "muted" : "error"}>
+              {t("actions.lastRun")} <RelativeTime iso={action.last_attempt_at} />:{" "}
+              {action.last_ok ? t("channels.ok") : t("channels.failedWith", { error: action.last_error ?? "" })}
+            </p>
+          )}
           {error && (
             <p className="error" role="alert">
               {error}

@@ -18,6 +18,7 @@ from ..models import (
     WorkspaceLetterboxdUser,
 )
 from . import film_stats, letterboxd_films, messages, rankings
+from .action_runs import record_run
 from .actions import DEFAULT_LIMIT, DEFAULT_SORT, TRACK_DYNAMIC_LIST, TRACK_LIST
 
 log = logging.getLogger(__name__)
@@ -116,6 +117,7 @@ async def run(db: AsyncSession, client: LetterboxdClient, action_id: uuid.UUID) 
         return 0
 
     produced = 0
+    problems: list[str] = []
     refetched = False  # a missing film refetches the ranking at most once per run
     ref: SourceRef | None = None
     ranks: list[str] | None = None
@@ -179,4 +181,6 @@ async def run(db: AsyncSession, client: LetterboxdClient, action_id: uuid.UUID) 
                 produced += 1
         except NotFound as e:  # private or removed; anything else fails the run (retried)
             log.warning("Action %s: skipped user %s: %s", action.id, user.id, e)
+            problems.append(f"{user.username}: {e}")
+    await record_run(db, action, "; ".join(problems) or None)
     return produced

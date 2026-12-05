@@ -238,3 +238,13 @@ def test_language_for_telegram_language_codes():
         "en",
         "en",
     ]
+
+
+def test_action_failed():
+    from letterboxd_mate.messaging.types import ActionFailed
+
+    m = ActionFailed(action_type="track_list", name="Top_films", error="Not found.")
+    (en,) = fmt.render(m)
+    assert en.text == "⚠️ The action *Track list: Top\\_films* failed:\n_Not found\\._"
+    (de,) = fmt.render(m, "de")
+    assert "Die Aktion" in de.text

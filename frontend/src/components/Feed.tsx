@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { api, ApiError, type ActivityMessage, type FeedMessage, type NextUnwatched } from "../api";
+import { api, ApiError, type ActionFailed, type ActivityMessage, type FeedMessage, type NextUnwatched } from "../api";
 import { useI18n } from "../i18n";
 import { FilmStrip, Frame } from "./FilmStrip";
 import { Eye, Heart, Repeat, ReviewText } from "./icons";
@@ -243,6 +243,22 @@ function MessageFrame({ message, n }: { message: FeedMessage; n: number }) {
     return (
       <Frame n={n} kind={t(`feed.kind.activity.${data.kind}`)}>
         <ActivityBody data={data} />
+      </Frame>
+    );
+  }
+  if (message.type === "action_failed") {
+    const data = message.payload as ActionFailed;
+    const detail = data.name ?? (data.sort ? t("dynamic.summary", { order: t(`sort.${data.sort}`), limit: data.limit ?? "?" }) : "");
+    return (
+      <Frame n={n} kind={t("feed.kind.action_failed")}>
+        <p>
+          <strong>{t(`actions.type.${data.action_type}`)}</strong>
+          {detail && `: ${detail}`}
+        </p>
+        <p className="error">{data.error}</p>
+        <p className="muted">
+          <RelativeTime iso={message.created_at} />
+        </p>
       </Frame>
     );
   }

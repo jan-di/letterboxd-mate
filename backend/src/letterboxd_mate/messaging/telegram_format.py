@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from telegram.helpers import escape_markdown
 
 from ..markup import safe_html
-from .types import Activity, ActivityFilm, MessageData, NextUnwatched, SourceRef
+from .types import ActionFailed, Activity, ActivityFilm, MessageData, NextUnwatched, SourceRef
 
 MARKDOWN = "MarkdownV2"
 HTML = "HTML"
@@ -66,6 +66,11 @@ TEXTS: dict[str, dict[str, str]] = {
         "ranks.lists": "📂 Appears in tracked lists:",
         "ranks.films": "🎬 Appears in tracked films:",
         "order": "by {order}",
+        "failed": "⚠️ The action {action} failed:",
+        "action.cinema_program": "Cinema program",
+        "action.activity": "Activity",
+        "action.track_list": "Track list",
+        "action.track_dynamic_list": "Track dynamic list",
         "next": "⏭️ Next for {name} on {source}:",
         "done": "🏁 {name} is done with {source}:",
         "done.list": "No more unwatched films found on this list.",
@@ -103,6 +108,11 @@ TEXTS: dict[str, dict[str, str]] = {
         "ranks.lists": "📂 Kommt in beobachteten Listen vor:",
         "ranks.films": "🎬 Kommt in beobachteten Filmen vor:",
         "order": "{order}",
+        "failed": "⚠️ Die Aktion {action} ist fehlgeschlagen:",
+        "action.cinema_program": "Kinoprogramm",
+        "action.activity": "Aktivität",
+        "action.track_list": "Liste beobachten",
+        "action.track_dynamic_list": "Dynamische Liste beobachten",
         "next": "⏭️ Als Nächstes für {name} in {source}:",
         "done": "🏁 {name} hat alle Filme gesehen aus {source}:",
         "done.list": "Keine ungesehenen Filme mehr in dieser Liste gefunden.",
@@ -170,6 +180,8 @@ def render(data: MessageData, lang: str = DEFAULT_LANGUAGE) -> list[ChatMessage]
         return activity(data, lang)
     if isinstance(data, NextUnwatched):
         return next_unwatched(data, lang)
+    if isinstance(data, ActionFailed):
+        return action_failed(data, lang)
     raise ValueError(f"No Telegram presentation for message type {data.TYPE!r}")
 
 
@@ -203,6 +215,18 @@ def next_unwatched(m: NextUnwatched, lang: str = DEFAULT_LANGUAGE) -> list[ChatM
     key = "done.list" if m.source.kind == "list" else "done.dynamic"
     caption += f"_{tr(lang, key)}_"
     return [ChatMessage(caption, MARKDOWN)]
+
+
+# --- action failed -------------------------------------------------------------------------
+
+
+def action_failed(m: ActionFailed, lang: str = DEFAULT_LANGUAGE) -> list[ChatMessage]:
+    label = tr(lang, f"action.{m.action_type}")
+    detail = m.name or (_order_name(m.sort, lang) if m.sort else None)
+    if detail:
+        label += f": {detail}"
+    text = tr(lang, "failed", action=f"*{esc(label)}*") + "\n" + f"_{esc(m.error)}_"
+    return [ChatMessage(text, MARKDOWN)]
 
 
 # --- activity ----------------------------------------------------------------------------

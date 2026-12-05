@@ -37,6 +37,7 @@ MAX_RADIUS_KM = 100
 PLACE_CANDIDATES = 30  # fetched from Kinoheld, which returns them in no useful order
 PLACE_RESULTS = 8  # returned after ranking
 
+
 CINEMA_PROGRAM = "cinema_program"
 ACTIVITY = "activity"
 TRACK_LIST = "track_list"

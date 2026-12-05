@@ -129,6 +129,11 @@ Types so far:
     only if there is a review. Messages stored before `html` existed only have `text`
   - `ranks`: list of `{source, rank}` for the lists with *Show rank* (diary and review only)
 
+- **`action_failed`** (from the [status](actions.md#status) of an action): `action_type`; `name`
+  (the cinema's or list's name, if the type has one); for a dynamic list `sort` and `limit`
+  instead; `error` (the error as the action's status shows it). It is not about a Letterboxd
+  user, so it goes to **all** channels, whatever their user selection.
+
 ### Telegram
 
 A Telegram channel delivers to **one chat**: a private chat with one person, or a group.

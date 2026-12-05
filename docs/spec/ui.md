@@ -52,6 +52,7 @@ shows the username.
   block; the frame says the user has seen every film of the list. Messages stored before
   directors and statistics were part of the message show the block without them. Texts come
   from the language catalogs; the message itself holds no text.
+- **`action_failed` frame**: the action's type (and its cinema or list), the error and the time.
 - **`activity` frame**: a label for the kind (diary, review, watchlist, like, rating), the poster,
   the sentence ("<user> added to <their> diary"; the possessive comes from the user's Letterboxd
   pronoun, in German derived from its subject he/she, "their" otherwise),
@@ -88,7 +89,7 @@ save button.
 - The actions of a Workspace are shown as **blocks stacked vertically**, one block per action
   instance (see [actions.md](actions.md)).
 - A block is **collapsed by default** and shows: action type, its derived **title** (see
-  [actions.md](actions.md)), a short summary, enabled/disabled state. Expanding a block
+  [actions.md](actions.md)), a short summary and a state tag (Disabled, or OK / Failed from the action's [last run](actions.md#status); "Enabled" while it has not run). The expanded block shows the time and error of the last run. Expanding a block
   (accordion; several may be open) reveals all its settings, including enabled toggle, Letterboxd
   user restriction and type-specific configuration.
 - Blocks are ordered by type (Activity, Track list, Track dynamic list, Cinema program), within a

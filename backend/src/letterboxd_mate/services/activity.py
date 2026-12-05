@@ -18,6 +18,7 @@ from ..messaging.types import (
 )
 from ..models import Action, ActionUserState, LetterboxdUser
 from . import activity_cache, film_stats, messages, rankings, tracking
+from .action_runs import record_run
 from .actions import ACTIVITY, TRACK_DYNAMIC_LIST, TRACK_LIST
 
 log = logging.getLogger(__name__)
@@ -120,6 +121,7 @@ async def run(db: AsyncSession, client: LetterboxdClient, action_id: uuid.UUID) 
     }
     ranks = _RankSources(db, client, action.workspace_id)
     produced = 0
+    problems: list[str] = []
     for user in users:
         try:
             async with db.begin_nested():  # a failing user must not undo the others
@@ -148,4 +150,6 @@ async def run(db: AsyncSession, client: LetterboxdClient, action_id: uuid.UUID) 
                     state.latest_activity_at = synced.newest_at
         except NotFound as e:  # private or removed; anything else fails the run (retried)
             log.warning("Action %s: skipped user %s: %s", action.id, user.id, e)
+            problems.append(f"{user.username}: {e}")
+    await record_run(db, action, "; ".join(problems) or None)
     return produced

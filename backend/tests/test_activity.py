@@ -313,7 +313,8 @@ async def test_unreadable_user_is_skipped_and_restriction_applies(db, lb):
     lb.activity["U2"] = [like(1, "l")]
     n = await run(db, lb, action)
     assert n == 1
-    assert (await messages_of(db, ws))[0].payload["user"]["id"] == "U2"
+    msgs = [m for m in await messages_of(db, ws) if m.type == "activity"]
+    assert msgs[0].payload["user"]["id"] == "U2"
     states = {s.letterboxd_id for s in await db.scalars(select(ActionUserState))}
     assert states == {"U2"}
 

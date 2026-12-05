@@ -368,8 +368,28 @@ async def test_unreadable_user_is_skipped_not_fatal(db, lb):
     await db.commit()
     assert await tracking.run(db, lb, action.id) == 1
     await db.commit()
-    (m,) = await messages_of(db, ws)
+    (m,) = [m for m in await messages_of(db, ws) if m.type == "next_unwatched"]
     assert m.payload["user"]["id"] == "U2"
+    await db.refresh(action)
+    assert action.last_ok is False and "private" in (action.last_error or "")
+    assert action.last_attempt_at is not None
+    failed = [m for m in await messages_of(db, ws) if m.type == "action_failed"]
+    assert len(failed) == 1 and failed[0].payload["error"] == action.last_error
+    # still failing: not announced again
+    await age_window(db)
+    await tracking.run(db, lb, action.id)
+    await db.commit()
+    assert len([m for m in await messages_of(db, ws) if m.type == "action_failed"]) == 1
+
+
+async def test_successful_run_records_ok(db, lb):
+    ws = await make_workspace(db)
+    action = await add_list_action(db, ws)
+    await db.commit()
+    await tracking.run(db, lb, action.id)
+    await db.commit()
+    await db.refresh(action)
+    assert action.last_ok is True and action.last_error is None
 
 
 async def test_restricted_action_only_uses_its_users(db, lb):

@@ -132,6 +132,9 @@ def _action_out(
         show_rank=action.show_rank,
         sort=action.sort,  # type: ignore[arg-type]
         limit=action.list_limit,
+        last_attempt_at=action.last_attempt_at,
+        last_ok=action.last_ok,
+        last_error=action.last_error,
         letterboxd_users=[
             LetterboxdUserOut(
                 id=u.id, username=u.username, display_name=u.display_name, avatar_url=u.avatar_url

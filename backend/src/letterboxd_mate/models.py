@@ -394,6 +394,10 @@ class Action(Base):
     # `track_dynamic_list`: order and limit, see services.actions.SORTS.
     sort: Mapped[str | None] = mapped_column(String(24), default=None)
     list_limit: Mapped[int | None] = mapped_column(Integer, default=None)
+    # The outcome of the latest run (docs/spec/actions.md#status); null until the first run.
+    last_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
+    last_ok: Mapped[bool | None] = mapped_column(Boolean, default=None)
+    last_error: Mapped[str | None] = mapped_column(String(300), default=None)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 

@@ -171,6 +171,9 @@ class ActionOut(Response):
     sort: ListSort | None  # track_dynamic_list
     limit: int | None  # track_dynamic_list
     letterboxd_users: list[LetterboxdUserOut] | None  # null: all users; may be empty
+    last_attempt_at: datetime | None  # the latest run; null: none yet
+    last_ok: bool | None
+    last_error: str | None  # if it failed
 
 
 class ActionCreateIn(Request):

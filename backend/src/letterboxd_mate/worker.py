@@ -21,16 +21,17 @@ from . import migrate
 from .config import Settings
 from .db import make_engine, make_sessionmaker, wait_for_db
 from .kinoheld import KinoheldClient
-from .letterboxd import LetterboxdClient
+from .letterboxd import LetterboxdClient, LetterboxdError
 from .messaging import channels
 from .messaging.telegram_handler import QUEUE as TELEGRAM_QUEUE
 from .messaging.telegram_handler import make_bot
 from .messaging.telegram_profile import sync_profile
-from .models import Message, Task
+from .models import Action, Message, Task
 from .services import activity, activity_cache, tracking
 from .services import channels as channels_svc
 from .services import messages as messages_svc
 from .services import tasks as svc
+from .services.action_runs import record_run
 
 log = logging.getLogger(__name__)
 
@@ -131,11 +132,33 @@ async def purge_activity(db: AsyncSession, task: Task, ctx: WorkerContext) -> No
     log.info("Purged %d cached activity items", n)
 
 
+def describe_failure(e: Exception) -> str:
+    """What the action shows about a failed run: Letterboxd's messages are safe to show to
+    users, other errors are not (they stay in the task and the log)."""
+    if isinstance(e, LetterboxdError):
+        return str(e) or type(e).__name__
+    return "Unexpected error, see the worker log."
+
+
+async def _record_failure(db: AsyncSession, action_id: uuid.UUID, e: Exception) -> None:
+    """Remember a failed run on the action: the run's own changes are rolled back first."""
+    await db.rollback()
+    action = await db.get(Action, action_id)
+    if action is not None:
+        await record_run(db, action, describe_failure(e))
+        await db.commit()
+
+
 async def _run_activity(db: AsyncSession, task: Task, ctx: WorkerContext) -> None:
     if ctx.letterboxd is None:
         raise RuntimeError("The Letterboxd integration is not configured.")
-    n = await activity.run(db, ctx.letterboxd, uuid.UUID(task.payload["action_id"]))
-    log.info("Action %s produced %d messages", task.payload["action_id"], n)
+    action_id = uuid.UUID(task.payload["action_id"])
+    try:
+        n = await activity.run(db, ctx.letterboxd, action_id)
+    except Exception as e:
+        await _record_failure(db, action_id, e)
+        raise
+    log.info("Action %s produced %d messages", action_id, n)
 
 
 handler("action.activity.run")(_run_activity)
@@ -144,8 +167,13 @@ handler("action.activity.run")(_run_activity)
 async def _run_track(db: AsyncSession, task: Task, ctx: WorkerContext) -> None:
     if ctx.letterboxd is None:
         raise RuntimeError("The Letterboxd integration is not configured.")
-    n = await tracking.run(db, ctx.letterboxd, uuid.UUID(task.payload["action_id"]))
-    log.info("Action %s produced %d messages", task.payload["action_id"], n)
+    action_id = uuid.UUID(task.payload["action_id"])
+    try:
+        n = await tracking.run(db, ctx.letterboxd, action_id)
+    except Exception as e:
+        await _record_failure(db, action_id, e)
+        raise
+    log.info("Action %s produced %d messages", action_id, n)
 
 
 handler("action.track_list.run")(_run_track)

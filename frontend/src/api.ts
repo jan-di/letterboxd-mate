@@ -80,6 +80,9 @@ export interface Action {
   sort: ListSort | null; // track_dynamic_list
   limit: number | null; // track_dynamic_list
   letterboxd_users: LetterboxdUser[] | null; // null: all users of the workspace
+  last_attempt_at: string | null; // the latest run; null: none yet
+  last_ok: boolean | null;
+  last_error: string | null;
 }
 
 /** What a new action needs: the cinema or list for the types that have one. */
@@ -180,6 +183,15 @@ export interface NextUnwatched {
   };
   film?: ActivityMessage["film"]; // as in activity messages; older messages lack directors
   rank?: number;
+}
+
+/** The data of an `action_failed` message (docs/spec/channels.md#message-types). */
+export interface ActionFailed {
+  action_type: ActionType;
+  name?: string; // the cinema or list
+  sort?: ListSort; // dynamic lists
+  limit?: number;
+  error: string;
 }
 
 /** The data of an `activity` message (docs/spec/channels.md#message-types). */
