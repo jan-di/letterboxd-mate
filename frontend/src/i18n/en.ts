@@ -4,6 +4,9 @@ const en = {
   "common.loading": "Loading…",
   "common.requestFailed": "Request failed",
   "common.close": "Close",
+  "error.title": "Something went wrong",
+  "error.body": "An unexpected error occurred. Reloading the page usually helps.",
+  "error.reload": "Reload page",
   "common.add": "Add",
   "common.remove": "Remove",
 

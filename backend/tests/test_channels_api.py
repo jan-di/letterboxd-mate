@@ -8,7 +8,8 @@ from telegram.error import BadRequest, Forbidden, RetryAfter
 from test_workspaces_api import add_member, login, make_workspace
 
 from letterboxd_mate import worker as w
-from letterboxd_mate.messaging import telegram_handler
+from letterboxd_mate.config import Settings
+from letterboxd_mate.messaging import telegram_handler, telegram_profile
 from letterboxd_mate.messaging.types import NextUnwatched, SourceRef, UserRef
 from letterboxd_mate.models import Task, TelegramPairing, WorkspaceChannel
 from letterboxd_mate.services import messages as messages_svc
@@ -586,3 +587,104 @@ async def test_flood_control_is_waited_out(app, db, bot, worker, monkeypatch):
 async def test_part_delay_depends_on_chat():
     assert telegram_handler.part_delay("4711") == telegram_handler.PART_DELAY_PRIVATE
     assert telegram_handler.part_delay("-1002") == telegram_handler.PART_DELAY_GROUP
+
+
+class ProfileBot:
+    """Stands in for telegram.Bot: holds the profile and records what is changed."""
+
+    def __init__(self, **have):
+        self.calls: list[str] = []
+        self.have = {"name": "Old", "short": "", "desc": "", "commands": (), **have}
+        self.fail: set[str] = set()
+
+    def _call(self, what: str):
+        self.calls.append(what)
+        if what in self.fail:
+            raise BadRequest("nope")
+
+    async def get_my_name(self):
+        return SimpleNamespace(name=self.have["name"])
+
+    async def get_my_short_description(self):
+        return SimpleNamespace(short_description=self.have["short"])
+
+    async def get_my_description(self):
+        return SimpleNamespace(description=self.have["desc"])
+
+    async def get_my_commands(self):
+        return self.have["commands"]
+
+    async def set_my_name(self, name):
+        self._call("name")
+        self.have["name"] = name
+
+    async def set_my_short_description(self, text):
+        self._call("short")
+        self.have["short"] = text
+
+    async def set_my_description(self, text):
+        self._call("desc")
+        self.have["desc"] = text
+
+    async def set_my_commands(self, commands):
+        self._call("commands")
+        self.have["commands"] = tuple(commands)
+
+    async def set_my_default_administrator_rights(self, rights, for_channels):
+        assert rights is None  # none at all
+        self._call(f"rights:{for_channels}")
+
+    async def set_my_profile_photo(self, photo):
+        self._call("photo")
+        assert photo.photo.input_file_content.startswith(b"\x89PNG")
+
+
+async def test_profile_is_set_completely():
+    bot = ProfileBot()
+    await telegram_profile.sync_profile(bot, public_url="https://mate.example/", name="Mate")
+    assert sorted(bot.calls) == sorted(
+        ["name", "rights:False", "rights:True", "commands", "short", "desc", "photo"]
+    )
+    assert bot.have["name"] == "Mate"
+    assert "https://mate.example" in bot.have["desc"]
+    assert len(bot.have["short"]) <= 120 and len(bot.have["desc"]) <= 512
+    assert [c.command for c in bot.have["commands"]] == ["start", "pair"]
+
+
+async def test_profile_only_writes_what_differs():
+    bot = ProfileBot(
+        name="Mate",
+        short=telegram_profile.SHORT_DESCRIPTION,
+        desc=telegram_profile.description("https://mate.example"),
+        commands=tuple(telegram_profile.COMMANDS),
+    )
+    await telegram_profile.sync_profile(bot, public_url="https://mate.example", name="Mate")
+    assert sorted(bot.calls) == ["photo", "rights:False", "rights:True"]
+
+
+async def test_profile_failure_of_one_part_does_not_stop_the_others():
+    bot = ProfileBot()
+    bot.fail = {"commands", "rights:False"}
+    await telegram_profile.sync_profile(bot, public_url="http://test", name="Mate")
+    assert {"short", "desc", "photo"} <= set(bot.calls)
+
+
+async def test_worker_syncs_the_profile_on_start(settings):
+    wk = w.Worker(
+        settings.model_copy(update={"telegram_bot_name": "Mate"}), periodic=[], action_schedules=[]
+    )
+    wk.ctx.telegram = bot = ProfileBot()
+    await wk._sync_bot_profile()
+    assert "name" in bot.calls and "photo" in bot.calls
+    await wk.aclose()
+
+
+def test_bot_name_defaults_and_can_be_overridden(monkeypatch):
+    monkeypatch.delenv("MATE_TELEGRAM_BOT_NAME", raising=False)
+
+    def name(**kw) -> str:  # ignores a local .env
+        return Settings(_env_file=None, database_url="postgresql://x/y", **kw).telegram_bot_name
+
+    assert name() == "Letterboxd Mate"
+    assert name(telegram_bot_name="Mate") == "Mate"
+    assert name(telegram_bot_name=" ") == "Letterboxd Mate"

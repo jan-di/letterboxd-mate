@@ -25,6 +25,7 @@ from .letterboxd import LetterboxdClient
 from .messaging import channels
 from .messaging.telegram_handler import QUEUE as TELEGRAM_QUEUE
 from .messaging.telegram_handler import make_bot
+from .messaging.telegram_profile import sync_profile
 from .models import Message, Task
 from .services import activity, activity_cache, tracking
 from .services import channels as channels_svc
@@ -215,6 +216,7 @@ class Worker:
                     tg.create_task(self._scheduler_loop())
                     tg.create_task(self._executor_loop())
                     tg.create_task(self._pairing_loop())
+                    tg.create_task(self._sync_bot_profile())
                 log.info("Worker stopped")
         finally:
             await self.aclose()
@@ -300,6 +302,20 @@ class Worker:
             await db.commit()
 
     # --- Telegram pairing ----------------------------------------------------------------
+
+    async def _sync_bot_profile(self) -> None:
+        """Set the bot's public profile once at startup (docs/spec/worker.md#bot-profile). Never
+        fatal: the worker is useful without it."""
+        if self.ctx.telegram is None:
+            return
+        try:
+            await sync_profile(
+                self.ctx.telegram,
+                public_url=self.settings.public_url,
+                name=self.settings.telegram_bot_name,
+            )
+        except Exception:
+            log.exception("Setting the Telegram bot profile failed")
 
     async def _pairing_loop(self) -> None:
         """Listen to the bot: it answers /start and completes pairings with /pair

@@ -30,6 +30,8 @@ class Settings(BaseSettings):
 
     # Integrations (used in later steps).
     telegram_bot_token: SecretStr | None = None
+    # The bot's display name, set on Telegram every time the worker starts.
+    telegram_bot_name: str = "Letterboxd Mate"
     letterboxd_client_id: str | None = None
     letterboxd_client_secret: SecretStr | None = None
 
@@ -44,6 +46,12 @@ class Settings(BaseSettings):
             if v.startswith(prefix):
                 return "postgresql+asyncpg://" + v.removeprefix(prefix)
         return v
+
+    @field_validator("telegram_bot_name")
+    @classmethod
+    def _blank_is_default(cls, v: str | None) -> str:
+        # `MATE_TELEGRAM_BOT_NAME=` in an .env file means: keep the default.
+        return (v or "").strip() or "Letterboxd Mate"
 
     @property
     def cookie_secure(self) -> bool:

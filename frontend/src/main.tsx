@@ -7,10 +7,12 @@ import { createRoot } from "react-dom/client";
 import {
   createBrowserRouter,
   createRoutesFromElements,
+  isRouteErrorResponse,
   Navigate,
   Outlet,
   Route,
   RouterProvider,
+  useRouteError,
 } from "react-router-dom";
 import { AuthProvider, useAuth } from "./auth";
 import { AdminLayout, AppLayout } from "./components/Layout";
@@ -33,10 +35,45 @@ function RequireAuth({ children, admin }: { children: React.ReactNode; admin?: b
   return admin && !user.is_admin ? <Navigate to="/" replace /> : children;
 }
 
+function ErrorPage() {
+  const error = useRouteError();
+  console.error(error);
+  // Rendered outside the layout route, so it brings its own I18nProvider.
+  return (
+    <I18nProvider>
+      <ErrorContent error={error} />
+    </I18nProvider>
+  );
+}
+
+// Dev only: `import.meta.env.DEV` is a build-time constant, so this is dropped from production bundles.
+function errorDetails(error: unknown): string {
+  if (isRouteErrorResponse(error)) {
+    return `${error.status} ${error.statusText}\n${JSON.stringify(error.data, null, 2)}`;
+  }
+  if (error instanceof Error) return error.stack ?? `${error.name}: ${error.message}`;
+  return String(error);
+}
+
+function ErrorContent({ error }: { error: unknown }) {
+  const { t } = useI18n();
+  return (
+    <div className="center" role="alert">
+      <h1>{t("error.title")}</h1>
+      <p className="muted">{t("error.body")}</p>
+      <button type="button" onClick={() => window.location.reload()}>
+        {t("error.reload")}
+      </button>
+      {import.meta.env.DEV && <pre className="error-details">{errorDetails(error)}</pre>}
+    </div>
+  );
+}
+
 // A data router (not <BrowserRouter>) so that pages can block navigation with unsaved changes.
 const router = createBrowserRouter(
   createRoutesFromElements(
     <Route
+      errorElement={<ErrorPage />}
       element={
         <I18nProvider>
           <AuthProvider>

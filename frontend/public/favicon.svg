@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <defs><clipPath id="stick"><rect width="340" height="56" rx="12"/></clipPath></defs>
+  <rect width="32" height="32" rx="7" fill="#0a0a0b"/>
+  <g transform="translate(16 16.5) scale(0.072) translate(-320 -318)">
+  <g transform="translate(0 14)">
+    <!-- body -->
+    <rect x="150" y="304" width="340" height="196" rx="18" fill="#151517" stroke="#f1e9d8" stroke-width="14"/>
+    <polygon points="320.0,352.0 333.5,389.4 373.3,390.7 341.9,415.1 352.9,453.3 320.0,431.0 287.1,453.3 298.1,415.1 266.7,390.7 306.5,389.4" fill="#e0384f" stroke="#e0384f" stroke-width="10" stroke-linejoin="round"/>
+    <!-- fixed clapstick -->
+    <g transform="translate(150 238)" clip-path="url(#stick)">
+      <rect width="340" height="56" fill="#f1e9d8"/>
+      <polygon points="24,56 56,56 82,0 50,0" fill="#0a0a0b"/>
+      <polygon points="100,56 132,56 158,0 126,0" fill="#0a0a0b"/>
+      <polygon points="176,56 208,56 234,0 202,0" fill="#0a0a0b"/>
+      <polygon points="252,56 284,56 310,0 278,0" fill="#0a0a0b"/>
+      </g>
+    <!-- open clapstick -->
+    <g transform="translate(150 230) rotate(-17) translate(0 -56)" clip-path="url(#stick)">
+      <rect width="340" height="56" fill="#e0384f"/>
+      <polygon points="24,56 56,56 82,0 50,0" fill="#0a0a0b"/>
+      <polygon points="100,56 132,56 158,0 126,0" fill="#0a0a0b"/>
+      <polygon points="176,56 208,56 234,0 202,0" fill="#0a0a0b"/>
+      <polygon points="252,56 284,56 310,0 278,0" fill="#0a0a0b"/>
+      </g>
+    <circle cx="150" cy="230" r="0" />
+  </g>
+</g>
+</svg>

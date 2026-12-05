@@ -105,6 +105,25 @@ completes [pairings](channels.md#pairing-adding-a-channel) with `/pair`. It is t
 of the bot's updates (there is exactly one worker; do not poll the same bot elsewhere). A stop
 request ends the long poll at once.
 
+### Bot profile
+
+On every start (once, after the worker has taken its lock) the worker sets the bot's public profile
+through the Bot API, so the profile always matches code and configuration and no BotFather steps
+are needed:
+
+- the **profile picture** (the app icon, shipped with the backend),
+- the **short description** (at most 120 characters; shown on the bot's profile page and in
+  share-link previews) and the **description** (at most 512; shown in the empty chat before
+  `/start`). The description contains the app's public URL (`MATE_PUBLIC_URL`),
+- the **commands** (`/start`, `/pair`, see [channels.md](channels.md#pairing-adding-a-channel)),
+- the **default administrator rights**: none, for groups and for channels,
+- the **name**: `MATE_TELEGRAM_BOT_NAME`, default `Letterboxd Mate`.
+
+Texts, commands and name are only written if they differ from what Telegram has. Each part is
+independent: one that Telegram rejects is logged and does not stop the others or the worker.
+The profile is global to the bot, so a development setup must use its own bot, not the production
+one.
+
 ## Heartbeat
 
 - Every scheduler tick (15 s) the worker writes a **heartbeat**: one row (`worker_heartbeat`) with

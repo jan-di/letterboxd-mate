@@ -5,6 +5,9 @@ const de: Record<Key, string> = {
   "common.loading": "Lädt…",
   "common.requestFailed": "Anfrage fehlgeschlagen",
   "common.close": "Schließen",
+  "error.title": "Etwas ist schiefgelaufen",
+  "error.body": "Ein unerwarteter Fehler ist aufgetreten. Die Seite neu zu laden hilft meist.",
+  "error.reload": "Seite neu laden",
   "common.add": "Hinzufügen",
   "common.remove": "Entfernen",
 

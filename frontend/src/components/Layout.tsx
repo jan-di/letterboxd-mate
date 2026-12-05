@@ -2,13 +2,13 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "../auth";
 import { LANGS, useI18n } from "../i18n";
-import { Back, Chevron, Clapper, Shield } from "./icons";
+import { Back, Chevron, Shield } from "./icons";
 
 export function Logo({ to = "/" }: { to?: string }) {
   const { t } = useI18n();
   return (
     <Link to={to} className="logo">
-      <Clapper size={26} />
+      <img src="/favicon.svg" width={32} height={32} alt="" className="logo-mark" />
       <span className="disp">{t("app.name")}</span>
     </Link>
   );
