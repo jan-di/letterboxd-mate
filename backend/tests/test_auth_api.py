@@ -167,3 +167,40 @@ async def test_set_password_signs_out_everywhere(client, db):
         "/api/auth/login", json={"username": "alice", "password": "a brand new password"}
     )
     assert r.status_code == 200
+
+
+# --- schema strictness -----------------------------------------------------------------
+
+
+async def test_unknown_fields_rejected(client):
+    r = await client.post(
+        "/api/auth/login", json={"username": "a", "password": "b", "is_admin": True}
+    )
+    assert r.status_code == 422
+    assert "is_admin" in r.json()["detail"]
+
+
+async def test_wrong_types_not_coerced(client):
+    r = await client.post("/api/auth/login", json={"username": "a", "password": 12345678})
+    assert r.status_code == 422
+
+
+async def test_validation_errors_use_the_common_error_shape(client):
+    r = await client.post("/api/auth/login", json={})
+    assert r.status_code == 422
+    assert list(r.json()) == ["detail"] and isinstance(r.json()["detail"], str)
+
+
+async def test_openapi_declares_models_and_errors(client):
+    spec = (await client.get("/openapi.json")).json()
+    login = spec["paths"]["/api/auth/login"]["post"]["responses"]
+    assert {"200", "401", "403", "422", "429"} <= set(login)
+    assert spec["paths"]["/api/health"]["get"]["responses"]["200"]["content"]
+    for name in ("UserOut", "ErrorOut", "LoginIn", "RegisterIn", "HealthOut"):
+        assert name in spec["components"]["schemas"]
+
+
+async def test_user_output_shape(client, db):
+    await make_user(db)
+    r = await client.post("/api/auth/login", json={"username": "alice", "password": PW})
+    assert set(r.json()) == {"id", "username", "is_admin"}  # never the password hash

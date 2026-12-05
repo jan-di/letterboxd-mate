@@ -2,40 +2,12 @@ from datetime import timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, Cookie, HTTPException, Request, Response, status
-from pydantic import BaseModel, ConfigDict, Field
 
-from ..models import User
 from ..services import auth
 from .deps import DB, SESSION_COOKIE, CurrentUser, SettingsDep
+from .schemas import ERRORS, ErrorOut, InviteCheckOut, LoginIn, RegisterIn, UserOut
 
-router = APIRouter(prefix="/api/auth", tags=["auth"])
-
-
-class UserOut(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    id: str
-    username: str
-    is_admin: bool
-
-    @classmethod
-    def of(cls, user: User) -> UserOut:
-        return cls(id=str(user.id), username=user.username, is_admin=user.is_admin)
-
-
-class LoginIn(BaseModel):
-    username: str = Field(max_length=64)
-    password: str = Field(max_length=256)
-
-
-class RegisterIn(BaseModel):
-    token: str = Field(max_length=200)
-    username: str = Field(max_length=64)
-    password: str = Field(max_length=256)
-
-
-class InviteCheckOut(BaseModel):
-    valid: bool
+router = APIRouter(prefix="/api/auth", tags=["auth"], responses=ERRORS)
 
 
 def _set_cookie(response: Response, settings: SettingsDep, token: str) -> None:
@@ -50,7 +22,11 @@ def _set_cookie(response: Response, settings: SettingsDep, token: str) -> None:
     )
 
 
-@router.post("/login", response_model=UserOut)
+@router.post(
+    "/login",
+    response_model=UserOut,
+    responses={429: {"model": ErrorOut, "description": "Too many attempts"}},
+)
 async def login(body: LoginIn, request: Request, response: Response, db: DB, settings: SettingsDep):
     throttle = request.app.state.login_throttle
     key = body.username.strip().lower()
@@ -66,7 +42,7 @@ async def login(body: LoginIn, request: Request, response: Response, db: DB, set
     token = await auth.create_session(db, user, timedelta(days=settings.session_ttl_days))
     await db.commit()
     _set_cookie(response, settings, token)
-    return UserOut.of(user)
+    return user
 
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
@@ -81,7 +57,7 @@ async def logout(
 
 @router.get("/me", response_model=UserOut)
 async def me(user: CurrentUser):
-    return UserOut.of(user)
+    return user
 
 
 @router.get("/invites/{token}", response_model=InviteCheckOut)
@@ -89,7 +65,15 @@ async def check_invite(token: str, db: DB):
     return InviteCheckOut(valid=await auth.get_valid_invite(db, token) is not None)
 
 
-@router.post("/register", response_model=UserOut, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/register",
+    response_model=UserOut,
+    status_code=status.HTTP_201_CREATED,
+    responses={
+        400: {"model": ErrorOut, "description": "Invite invalid, expired or used"},
+        409: {"model": ErrorOut, "description": "Username taken"},
+    },
+)
 async def register(body: RegisterIn, response: Response, db: DB, settings: SettingsDep):
     try:
         user = await auth.redeem_invite(db, body.token, body.username, body.password)
@@ -103,4 +87,4 @@ async def register(body: RegisterIn, response: Response, db: DB, settings: Setti
     token = await auth.create_session(db, user, timedelta(days=settings.session_ttl_days))
     await db.commit()
     _set_cookie(response, settings, token)
-    return UserOut.of(user)
+    return user

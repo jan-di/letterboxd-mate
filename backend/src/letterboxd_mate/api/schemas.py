@@ -1,0 +1,62 @@
+"""Wire schemas: everything that enters or leaves the HTTP API is defined here.
+
+Inputs are strict (no unknown fields, no type coercion). Every route declares its output model
+and its error responses, so the OpenAPI document is the full contract.
+"""
+
+import uuid
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class Request(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+
+class Response(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+
+# --- shared ----------------------------------------------------------------------------
+
+
+class ErrorOut(Response):
+    """Every non-2xx response has this shape, including validation errors."""
+
+    detail: str
+
+
+ERRORS = {
+    401: {"model": ErrorOut, "description": "Not authenticated"},
+    403: {"model": ErrorOut, "description": "Missing CSRF header"},
+    422: {"model": ErrorOut, "description": "Invalid request"},
+}
+
+
+class HealthOut(Response):
+    status: Literal["ok"]
+
+
+# --- auth ------------------------------------------------------------------------------
+
+
+class UserOut(Response):
+    id: uuid.UUID
+    username: str
+    is_admin: bool
+
+
+class LoginIn(Request):
+    username: str = Field(min_length=1, max_length=64)
+    password: str = Field(min_length=1, max_length=256)
+
+
+class RegisterIn(Request):
+    token: str = Field(min_length=1, max_length=200)
+    username: str = Field(min_length=1, max_length=64)
+    password: str = Field(min_length=1, max_length=256)
+
+
+class InviteCheckOut(Response):
+    valid: bool

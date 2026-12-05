@@ -3,12 +3,14 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from sqlalchemy import text
 
 from . import migrate
 from .api import routes_auth
 from .api.ratelimit import LoginThrottle
+from .api.schemas import HealthOut
 from .config import Settings, get_settings
 from .db import make_engine, make_sessionmaker, wait_for_db
 
@@ -47,7 +49,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             return JSONResponse({"detail": "Missing CSRF header"}, status_code=403)
         return await call_next(request)
 
-    @app.get("/api/health", tags=["meta"])
+    @app.exception_handler(RequestValidationError)
+    async def validation_error(request: Request, exc: RequestValidationError):
+        # One error shape for the whole API: {"detail": "<field>: <message>; ..."}
+        detail = "; ".join(
+            f"{'.'.join(str(p) for p in e['loc'] if p != 'body')}: {e['msg']}" for e in exc.errors()
+        )
+        return JSONResponse({"detail": detail or "Invalid request"}, status_code=422)
+
+    @app.get("/api/health", tags=["meta"], response_model=HealthOut, responses={})
     async def health(request: Request):
         async with request.app.state.sessionmaker() as db:
             await db.execute(text("SELECT 1"))
