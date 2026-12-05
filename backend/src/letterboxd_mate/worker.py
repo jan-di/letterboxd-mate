@@ -1,0 +1,319 @@
+"""The background worker (docs/spec/worker.md): scheduler + executor in one process.
+
+Run with `mate worker`. There must be exactly one; an advisory lock enforces it.
+"""
+
+import asyncio
+import logging
+import signal
+import time
+from collections.abc import Awaitable, Callable
+from contextlib import asynccontextmanager
+from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
+
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from . import migrate
+from .config import Settings
+from .db import make_engine, make_sessionmaker, wait_for_db
+from .kinoheld import KinoheldClient
+from .letterboxd import LetterboxdClient
+from .models import Task
+from .services import tasks as svc
+
+log = logging.getLogger(__name__)
+
+LOCK_KEY = 0x6D617465  # "mate": the advisory lock held by the one running worker
+SCHEDULER_INTERVAL = 15.0
+MAX_SLEEP = 60.0
+SCHEMA_WAIT = 60.0
+
+
+@dataclass
+class WorkerContext:
+    """What handlers may use besides the database session."""
+
+    settings: Settings
+    kinoheld: KinoheldClient
+    letterboxd: LetterboxdClient | None
+
+
+Handler = Callable[[AsyncSession, Task, WorkerContext], Awaitable[None]]
+HANDLERS: dict[str, Handler] = {}
+
+
+def handler(task_type: str) -> Callable[[Handler], Handler]:
+    """Register the function that runs tasks of `task_type`.
+
+    It runs in a transaction that is committed together with the task being marked done, so its
+    effects and its completion are atomic. It must be idempotent where it talks to the outside.
+    """
+
+    def register(fn: Handler) -> Handler:
+        HANDLERS[task_type] = fn
+        return fn
+
+    return register
+
+
+@dataclass(frozen=True)
+class QueueConfig:
+    # Minimum time between the starts of two tasks with the same throttle_key.
+    min_interval: timedelta = timedelta(0)
+
+
+# Queues with special behaviour; any other queue name behaves like an unthrottled queue.
+QUEUES: dict[str, QueueConfig] = {}
+
+
+@dataclass(frozen=True)
+class Periodic:
+    """A global job: created whenever no task of its type was created within `interval`."""
+
+    task_type: str
+    interval: timedelta
+
+
+@dataclass(frozen=True)
+class ActionSchedule:
+    """Runs of one action type: `task_type` per enabled action, every `interval`."""
+
+    action_type: str
+    task_type: str
+    interval: timedelta
+    queue: str = "default"
+
+
+PERIODIC = [Periodic("housekeeping.purge_tasks", timedelta(days=1))]
+ACTION_SCHEDULES: list[ActionSchedule] = []  # filled as action types get their trigger specified
+
+
+@handler("housekeeping.purge_tasks")
+async def purge_tasks(db: AsyncSession, task: Task, ctx: WorkerContext) -> None:
+    n = await svc.purge(db, timedelta(days=ctx.settings.task_retention_days))
+    log.info("Purged %d finished tasks", n)
+
+
+class WorkerAlreadyRunning(RuntimeError):
+    pass
+
+
+@dataclass
+class Worker:
+    settings: Settings
+    periodic: list[Periodic] = field(default_factory=lambda: list(PERIODIC))
+    action_schedules: list[ActionSchedule] = field(default_factory=lambda: list(ACTION_SCHEDULES))
+    scheduler_interval: float = SCHEDULER_INTERVAL
+
+    def __post_init__(self) -> None:
+        self.stop = asyncio.Event()
+        self._wake = asyncio.Event()
+        self._cooling: dict[str, float] = {}  # throttle id -> monotonic time it may start again
+        self.started_at = datetime.now(UTC)
+        self.current_task: str | None = None  # type of the running task, for the heartbeat
+        self._lock_conn = None  # raw asyncpg connection holding the advisory lock
+        self.engine = make_engine(self.settings.database_url)
+        self.sessionmaker: async_sessionmaker[AsyncSession] = make_sessionmaker(self.engine)
+        cfg = self.settings
+        self.ctx = WorkerContext(
+            cfg,
+            KinoheldClient(url=cfg.kinoheld_url),
+            LetterboxdClient(
+                cfg.letterboxd_client_id, cfg.letterboxd_client_secret.get_secret_value()
+            )
+            if cfg.letterboxd_client_id and cfg.letterboxd_client_secret
+            else None,
+        )
+
+    # --- lifecycle -----------------------------------------------------------------------
+
+    async def run(self) -> None:
+        try:
+            await wait_for_db(self.engine)
+            await self._wait_for_schema()
+            async with self._exclusive():
+                async with self.sessionmaker() as db:
+                    n = await svc.recover_interrupted(db)
+                    await db.commit()
+                if n:
+                    log.warning("Recovered %d interrupted tasks", n)
+                log.info("Worker started")
+                async with asyncio.TaskGroup() as tg:
+                    tg.create_task(self._scheduler_loop())
+                    tg.create_task(self._executor_loop())
+                log.info("Worker stopped")
+        finally:
+            await self.aclose()
+
+    async def aclose(self) -> None:
+        await self.ctx.kinoheld.aclose()
+        if self.ctx.letterboxd is not None:
+            await self.ctx.letterboxd.aclose()
+        await self.engine.dispose()
+
+    def install_signal_handlers(self) -> None:
+        loop = asyncio.get_running_loop()
+        for sig in (signal.SIGINT, signal.SIGTERM):
+            loop.add_signal_handler(sig, self.request_stop)
+
+    def request_stop(self) -> None:
+        self.stop.set()
+        self._wake.set()
+
+    async def _wait_for_schema(self) -> None:
+        deadline = time.monotonic() + SCHEMA_WAIT
+        while True:
+            async with self.engine.connect() as conn:
+                if await conn.run_sync(migrate.is_current):
+                    return
+            if time.monotonic() >= deadline:
+                raise RuntimeError("Database schema is not current; start the API first.")
+            log.warning("Database schema is not current yet, waiting for the API to migrate...")
+            await asyncio.sleep(2)
+
+    @asynccontextmanager
+    async def _exclusive(self):
+        """Hold the advisory lock and listen for NOTIFY, both on one dedicated connection."""
+        conn = await self.engine.connect()
+        try:
+            raw = (await conn.get_raw_connection()).driver_connection
+            if not await raw.fetchval("SELECT pg_try_advisory_lock($1)", LOCK_KEY):
+                raise WorkerAlreadyRunning("Another worker is already running.")
+            await raw.add_listener(svc.NOTIFY_CHANNEL, lambda *_: self._wake.set())
+            self._lock_conn = raw
+            yield
+        finally:
+            self._lock_conn = None
+            await conn.invalidate()  # closing the connection releases the lock
+            await conn.close()
+
+    async def _check_lock_connection(self) -> None:
+        # The lock lives and dies with this connection: if it is gone we must not keep working.
+        await self._lock_conn.fetchval("SELECT 1")
+
+    # --- scheduler -----------------------------------------------------------------------
+
+    async def _scheduler_loop(self) -> None:
+        while not self.stop.is_set():
+            await self._check_lock_connection()
+            try:
+                await self.heartbeat()
+            except Exception:
+                log.exception("Heartbeat failed")
+            try:
+                await self.schedule_once()
+            except Exception:
+                log.exception("Scheduler run failed")
+            try:
+                await asyncio.wait_for(self.stop.wait(), self.scheduler_interval)
+            except TimeoutError:
+                pass
+
+    async def heartbeat(self) -> None:
+        async with self.sessionmaker() as db:
+            await svc.beat(db, self.started_at, self.current_task)
+            await db.commit()
+
+    async def schedule_once(self) -> None:
+        """Create the tasks that are due."""
+        async with self.sessionmaker() as db:
+            for job in self.periodic:
+                await svc.enqueue_if_due(db, job.task_type, job.interval, dedupe_key=job.task_type)
+            for sched in self.action_schedules:
+                await svc.enqueue_due_actions(
+                    db, sched.action_type, sched.task_type, sched.interval, queue=sched.queue
+                )
+            await db.commit()
+
+    # --- executor ------------------------------------------------------------------------
+
+    async def _executor_loop(self) -> None:
+        while not self.stop.is_set():
+            # Cleared before looking for work, so a NOTIFY arriving meanwhile is not lost.
+            self._wake.clear()
+            try:
+                ran = await self.run_next()
+            except Exception:
+                log.exception("Executor failed")
+                ran = False
+                await self._sleep(5)
+            if not ran:
+                await self._sleep(await self._idle_timeout())
+
+    def _cooling_ids(self) -> set[str]:
+        now = time.monotonic()
+        self._cooling = {k: t for k, t in self._cooling.items() if t > now}
+        return set(self._cooling)
+
+    async def _idle_timeout(self) -> float:
+        timeout = MAX_SLEEP
+        async with self.sessionmaker() as db:
+            due_in = await svc.next_due_in(db)
+        if due_in is not None and due_in > 0:  # already due means throttled: see below
+            timeout = min(timeout, due_in)
+        if self._cooling:
+            timeout = min(timeout, min(self._cooling.values()) - time.monotonic())
+        return max(timeout, 0.05)
+
+    async def _sleep(self, seconds: float) -> None:
+        try:
+            await asyncio.wait_for(self._wake.wait(), seconds)
+        except TimeoutError:
+            pass
+
+    async def run_next(self) -> bool:
+        """Claim and run one task. Returns False if nothing was runnable."""
+        async with self.sessionmaker() as db:
+            task = await svc.claim(db, cooling=self._cooling_ids())
+            await db.commit()
+        if task is None:
+            return False
+        cfg = QUEUES.get(task.queue)
+        if cfg and cfg.min_interval and task.throttle_key:
+            ident = svc.throttle_id(task.queue, task.throttle_key)
+            self._cooling[ident] = time.monotonic() + cfg.min_interval.total_seconds()
+        await self._execute(task)
+        return True
+
+    async def _execute(self, task: Task) -> None:
+        started = time.monotonic()
+        self.current_task = task.type
+        try:
+            await self._run_handler(task, started)
+        finally:
+            self.current_task = None
+
+    async def _run_handler(self, task: Task, started: float) -> None:
+        log.info("Task %s %s (queue %s) started", task.id, task.type, task.queue)
+        fn = HANDLERS.get(task.type)
+        try:
+            if fn is None:
+                async with self.sessionmaker() as db:
+                    await self._mark_failed(
+                        db, task, f"Unknown task type {task.type!r}", retry=False
+                    )
+                log.error("Task %s: unknown type %s", task.id, task.type)
+                return
+            async with self.sessionmaker() as db:
+                async with asyncio.timeout(self.settings.task_timeout_seconds):
+                    await fn(db, task, self.ctx)
+                current = await db.get(Task, task.id)
+                await svc.finish(db, current)
+                await db.commit()
+            log.info("Task %s %s done in %.2fs", task.id, task.type, time.monotonic() - started)
+        except Exception as e:
+            log.exception("Task %s %s failed", task.id, task.type)
+            async with self.sessionmaker() as db:
+                await self._mark_failed(db, task, f"{type(e).__name__}: {e}")
+
+    async def _mark_failed(self, db: AsyncSession, task: Task, error: str, *, retry=True) -> None:
+        current = await db.get(Task, task.id)
+        await svc.fail(db, current, error, retry=retry)
+        await db.commit()
+
+
+async def run_worker(settings: Settings) -> None:
+    worker = Worker(settings)
+    worker.install_signal_handlers()
+    await worker.run()

@@ -1,0 +1,105 @@
+# Worker and task queue
+
+All background work (scheduled action runs, delivery to external [channels](channels.md), housekeeping)
+runs as **tasks** in a **single worker**. The queue is a table in Postgres; no extra infrastructure.
+
+## Process model
+
+- The worker is its own process (`mate worker`), deployed as a **second container** of the same
+  image, next to the API. The API never executes tasks.
+- There is **exactly one** worker. It takes a Postgres **advisory lock** on startup and exits if
+  another worker holds it, so an overlapping deploy cannot run tasks twice. The lock lives on a
+  dedicated connection; if that connection is lost the worker exits (the container restarts it).
+- The worker does not migrate the database. It waits (up to a minute) until the API has brought the
+  schema to the current revision, and exits otherwise.
+- Inside, the worker runs two concurrent asyncio loops: the **scheduler** (creates tasks) and the
+  **executor** (runs them). Tasks run **one at a time**; handlers must be bounded by a timeout
+  (`MATE_TASK_TIMEOUT_SECONDS`, default 300).
+
+## Tasks
+
+A task is one row of the `tasks` table. The same table is the queue **and** the history of finished
+tasks.
+
+| Field | Meaning |
+| --- | --- |
+| `queue` | Name of the queue: `default` now; later e.g. `telegram`, `mail` |
+| `type` | Handler to run, e.g. `housekeeping.purge_tasks`. Handlers are registered in code |
+| `payload` | JSON arguments (ids, never secrets) |
+| `status` | `pending`, `running`, `done`, `failed` |
+| `run_at` | Not before this time (delays, retry backoff) |
+| `attempts`, `max_attempts` | Attempts started so far / allowed (default 3) |
+| `dedupe_key` | At most one **open** (`pending` or `running`) task per key; enqueueing a duplicate is a no-op |
+| `throttle_key` | Rate-limit group inside the queue, e.g. `telegram:<chat id>` |
+| `created_at`, `started_at`, `finished_at`, `error` | Timing and the last error |
+
+Rules:
+
+- **Enqueueing** happens in the caller's transaction (services never commit), so a task exists
+  exactly if the change that caused it was committed. Enqueueing sends a Postgres `NOTIFY` that wakes
+  the worker.
+- **Claiming** uses `SELECT … FOR UPDATE SKIP LOCKED`, oldest `run_at` first.
+- **Failure**: an exception (or timeout) records the error. While attempts remain, the task goes back
+  to `pending` with exponential backoff (30 s, 60 s, 120 s, … at most 1 h). Afterwards it is `failed`.
+  An unknown `type` fails immediately.
+- **Crash**: on startup the worker finds tasks still `running` (it is the only worker, so they were
+  interrupted). They return to `pending`, or become `failed` if no attempts remain. Handlers must
+  therefore be **idempotent**, or record their progress in the same transaction as their effects.
+- The attempt is counted when the task is claimed, so a task that crashes the worker cannot loop forever.
+- **Retention**: finished tasks (`done`, `failed`) are deleted after **30 days**
+  (`MATE_TASK_RETENTION_DAYS`) by the periodic task `housekeeping.purge_tasks`.
+
+## Waking up
+
+The worker sleeps until the earliest of: a `NOTIFY` on the channel `mate_tasks`, the next `run_at` of
+a pending task, the end of a throttle window, or 60 s. `NOTIFY` is only a hint to reduce latency
+(it is lost while the listener is disconnected); correctness never depends on it.
+
+## Queues and throttling
+
+- All queues are served by the same executor. A queue only groups tasks for display and carries its
+  rate-limit configuration, defined in code.
+- A queue may define a **minimum interval per `throttle_key`**: after a task with that key was
+  started, no other task with the same key of that queue is claimed before the interval has passed.
+  Other keys and queues are not delayed. Throttle state is kept in memory; after a worker restart
+  at most one extra interval is waited.
+- Only the queue `default` exists so far and it is not throttled. The queues for Telegram and mail are
+  added with the channels, with the limits of the respective service.
+
+## Scheduler
+
+- Every 15 s the scheduler enqueues the tasks that are due. What is due is derived from the data,
+  not from timers held in memory: a periodic job is due when no task with its `dedupe_key` was created
+  within its interval, so restarts neither lose nor duplicate runs. (This is why finished tasks are kept
+  for far longer than any interval.)
+- **Global periodic jobs** are defined in code. So far: `housekeeping.purge_tasks`, daily.
+- **Action runs**: each [action type](actions.md) defines the task type and the interval of its runs.
+  Per **enabled** action of the type, a due run is enqueued with the `dedupe_key`
+  `<task type>:<action id>`. Disabled actions are not scheduled. The action types' triggers are still
+  *Placeholder* (see [actions.md](actions.md)), so no action runs yet.
+
+## Messages and channels
+
+*Placeholder, specified with the first action that produces messages.* Intended shape (outbox):
+an action run writes its messages (the app feed is written directly) and, in the **same
+transaction**, enqueues one delivery task per external channel into that channel's queue, with the
+channel's destination as `throttle_key`. A failing external channel therefore never blocks or loses
+the others (see [channels.md](channels.md)).
+
+## Heartbeat
+
+- Every scheduler tick (15 s) the worker writes a **heartbeat**: one row (`worker_heartbeat`) with
+  when this worker started, when it last beat and the type of the task it is running right now (if
+  any). The beat comes from the scheduler loop, which is independent of the task being executed, so a
+  long task does not look like a dead worker.
+- The worker counts as **alive** if its last beat is at most **60 s** old, measured by the database
+  clock. A worker that is hung, crashed or never started has no fresh beat; a graceful stop does not
+  clear the row, it just ages.
+- The [admin area](admin.md#tasks) shows the state. `mate worker --check` exits 0 if the worker is
+  alive and 1 otherwise, for use as the container health check of the worker (give it a start period
+  of about a minute).
+
+## Observability
+
+Admins see all tasks in the [admin area](admin.md#tasks). The worker logs one line per task start,
+finish and failure (type, queue, id, duration; never the payload).

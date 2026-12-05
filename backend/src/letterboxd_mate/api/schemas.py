@@ -258,3 +258,42 @@ class CachedLetterboxdListOut(Response):
 class CachedLetterboxdListsOut(Response):
     total: int  # matches of the search, across all pages
     items: list[CachedLetterboxdListOut]
+
+
+# --- admin: tasks ------------------------------------------------------------------------
+
+TaskStatus = Literal["pending", "running", "done", "failed"]
+
+
+class TaskOut(Response):
+    """No payload and no Workspace reference on purpose (docs/spec/admin.md)."""
+
+    id: uuid.UUID
+    queue: str
+    type: str
+    status: TaskStatus
+    attempts: int
+    max_attempts: int
+    created_at: datetime
+    run_at: datetime
+    started_at: datetime | None
+    finished_at: datetime | None
+    error: str | None
+
+
+class TasksOut(Response):
+    total: int  # matches of the filter, across all pages
+    items: list[TaskOut]
+
+
+class WorkerOut(Response):
+    alive: bool  # last heartbeat at most 60 s old
+    started_at: datetime
+    last_seen: datetime
+    current_task: str | None  # type of the task being run right now
+
+
+class TaskSummaryOut(Response):
+    counts: dict[TaskStatus, int]
+    queues: list[str]
+    worker: WorkerOut | None  # None: the worker never started

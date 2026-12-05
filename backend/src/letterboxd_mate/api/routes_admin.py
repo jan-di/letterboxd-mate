@@ -5,6 +5,7 @@ from datetime import UTC, datetime
 from fastapi import APIRouter, HTTPException, Query, status
 
 from ..services import admin as service
+from ..services import tasks as task_service
 from .deps import DB, AdminUser
 from .schemas import (
     ERRORS,
@@ -16,6 +17,10 @@ from .schemas import (
     CachedLetterboxdUsersOut,
     CacheKindOut,
     ErrorOut,
+    TasksOut,
+    TaskStatus,
+    TaskSummaryOut,
+    WorkerOut,
 )
 
 router = APIRouter(
@@ -135,3 +140,36 @@ async def cached_letterboxd_lists(
             for x, n in rows
         ],
     )
+
+
+@router.get("/tasks/summary", response_model=TaskSummaryOut)
+async def task_summary(admin: AdminUser, db: DB):
+    beat, alive = await task_service.worker_state(db)
+    return TaskSummaryOut(
+        counts=await task_service.status_counts(db),
+        queues=await task_service.queue_names(db),
+        worker=WorkerOut(
+            alive=alive,
+            started_at=beat.started_at,
+            last_seen=beat.last_seen,
+            current_task=beat.current_task,
+        )
+        if beat
+        else None,
+    )
+
+
+@router.get("/tasks", response_model=TasksOut)
+async def tasks(
+    admin: AdminUser,
+    db: DB,
+    status: TaskStatus | None = None,
+    queue: str | None = Query(None, max_length=50),
+    type: str = Query("", max_length=100),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+):
+    total, rows = await task_service.list_tasks(
+        db, status=status, queue=queue, type=type, limit=limit, offset=offset
+    )
+    return TasksOut(total=total, items=rows)

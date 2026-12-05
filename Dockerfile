@@ -29,5 +29,6 @@ ENV PATH="/app/.venv/bin:$PATH" MATE_STATIC_DIR=/app/static PYTHONUNBUFFERED=1
 USER mate
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=3s CMD python -c "import urllib.request as u; u.urlopen('http://localhost:8000/api/health')"
+# The background worker is the same image with `mate worker` as command (see README).
 # Serves (migrates on startup) API + frontend. Operator commands: `docker exec <c> mate user create ...`
 CMD ["mate", "serve"]

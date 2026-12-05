@@ -7,11 +7,13 @@ from sqlalchemy import (
     DateTime,
     Float,
     ForeignKey,
+    Index,
     Integer,
     String,
+    Text,
     func,
 )
-from sqlalchemy.dialects.postgresql import ARRAY, UUID
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from .db import Base
@@ -222,3 +224,52 @@ class ActionLetterboxdUser(Base):
         ForeignKey("letterboxd_users.id", ondelete="RESTRICT"), primary_key=True, index=True
     )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class Task(Base):
+    """A unit of background work: queue entry and, once finished, history (docs/spec/worker.md)."""
+
+    __tablename__ = "tasks"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('pending', 'running', 'done', 'failed')", name="ck_task_status"
+        ),
+        # Due tasks are claimed oldest first.
+        Index("ix_tasks_pending", "run_at", postgresql_where="status = 'pending'"),
+        # At most one open task per dedupe key.
+        Index(
+            "uq_tasks_open_dedupe",
+            "dedupe_key",
+            unique=True,
+            postgresql_where="status IN ('pending', 'running')",
+        ),
+        Index("ix_tasks_dedupe_created", "dedupe_key", "created_at"),
+        Index("ix_tasks_created", "created_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    queue: Mapped[str] = mapped_column(String(50), default="default")
+    type: Mapped[str] = mapped_column(String(100))
+    payload: Mapped[dict] = mapped_column(JSONB, default=dict)
+    status: Mapped[str] = mapped_column(String(10), default="pending")
+    run_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    max_attempts: Mapped[int] = mapped_column(Integer, default=3)
+    dedupe_key: Mapped[str | None] = mapped_column(String(200), default=None)
+    throttle_key: Mapped[str | None] = mapped_column(String(200), default=None)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
+    error: Mapped[str | None] = mapped_column(Text, default=None)
+
+
+class WorkerHeartbeat(Base):
+    """The single row the worker keeps fresh while it runs (docs/spec/worker.md#heartbeat)."""
+
+    __tablename__ = "worker_heartbeat"
+    __table_args__ = (CheckConstraint("id = 1", name="ck_worker_heartbeat_single"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, default=1)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    last_seen: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    current_task: Mapped[str | None] = mapped_column(String(100), default=None)

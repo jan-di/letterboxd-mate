@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Link, Outlet } from "react-router-dom";
+import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "../auth";
 import { LANGS, useI18n } from "../i18n";
 import { Back, Chevron, Clapper, Shield } from "./icons";
@@ -118,6 +118,52 @@ export function AppLayout() {
   );
 }
 
+const ADMIN_MENU: { group: string; items: { to: string; label: string }[] }[] = [
+  { group: "nav.adminTasks", items: [{ to: "/admin/tasks", label: "admin.tasksOverview" }] },
+  {
+    group: "nav.adminCache",
+    items: [
+      { to: "/admin/cache/letterboxd-users", label: "admin.kind.letterboxd-users" },
+      { to: "/admin/cache/letterboxd-lists", label: "admin.kind.letterboxd-lists" },
+      { to: "/admin/cache/kinoheld-cinemas", label: "admin.kind.kinoheld-cinemas" },
+    ],
+  },
+];
+
+/** Navigation of the admin area: a sidebar on wide screens, a collapsible list on narrow ones. */
+function AdminMenu() {
+  const { t } = useI18n();
+  const { pathname } = useLocation();
+  const [open, setOpen] = useState(false);
+  useEffect(() => setOpen(false), [pathname]);
+  const current = ADMIN_MENU.flatMap((g) => g.items).find((i) => pathname.startsWith(i.to));
+  return (
+    <aside className="admin-menu">
+      <button
+        className="secondary admin-menu-toggle"
+        aria-expanded={open}
+        aria-controls="admin-menu-list"
+        onClick={() => setOpen(!open)}
+      >
+        <span>{current ? t(current.label as "admin.tasksOverview") : t("nav.adminMenu")}</span>
+        <Chevron size={16} />
+      </button>
+      <nav id="admin-menu-list" aria-label={t("nav.adminMenu")} data-open={open}>
+        {ADMIN_MENU.map((g, i) => (
+          <div className="menu-group" key={i}>
+            <p className="menu-heading">{t(g.group as "nav.adminCache")}</p>
+            {g.items.map((item) => (
+              <NavLink key={item.to} to={item.to} className="menu-item">
+                {t(item.label as "admin.tasksOverview")}
+              </NavLink>
+            ))}
+          </div>
+        ))}
+      </nav>
+    </aside>
+  );
+}
+
 /** Admin area: completely separate tree with its own, clearly different header. */
 export function AdminLayout() {
   const { t } = useI18n();
@@ -131,9 +177,12 @@ export function AdminLayout() {
           <span className="hide-narrow">{t("nav.backToApp")}</span>
         </Link>
       </Header>
-      <main className="page">
-        <Outlet />
-      </main>
+      <div className="admin-body">
+        <AdminMenu />
+        <main className="page">
+          <Outlet />
+        </main>
+      </div>
     </div>
   );
 }

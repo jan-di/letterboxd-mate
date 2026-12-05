@@ -87,9 +87,44 @@ label { display: grid; gap: .35rem; font-size: .92rem; }
 .seg button.on { background: var(--burgundy); color: #fff; font-weight: 700; }
 
 /* admin area: obviously different (red edge, clapper stripe, tag) */
-.admin-shell { border-top: 8px solid transparent; border-image: repeating-linear-gradient(135deg, var(--text) 0 12px, var(--bg) 12px 24px) 8; }
+/* The stripe overlays the top edge instead of adding height, so the header does not move; it is
+   thinner than the space above the header's buttons (about 10px) so it never touches them. */
+.admin-shell { position: relative; }
+.admin-shell::before {
+  content: ""; position: absolute; inset: 0 0 auto 0; height: 5px; z-index: 5; pointer-events: none;
+  background: repeating-linear-gradient(135deg, var(--text) 0 12px, var(--bg) 12px 24px);
+}
 .admin-shell .app-header { background: #1a0a0e; border-bottom-color: var(--accent); }
 .admin-shell .logo { margin-right: 0; }
+.admin-body { display: block; }
+.admin-menu { padding: .75rem 1rem 0; }
+.admin-menu-toggle { width: 100%; justify-content: space-between; }
+.admin-menu nav { display: none; margin-top: .5rem; padding: .5rem; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
+.admin-menu nav[data-open="true"] { display: grid; gap: .75rem; }
+.menu-group { display: grid; gap: 2px; }
+.menu-heading { padding: .25rem .75rem; color: var(--muted); font-size: .75rem; font-weight: 700; text-transform: uppercase; letter-spacing: .1em; }
+.menu-item {
+  display: flex; align-items: center; min-height: 44px; padding: 0 .75rem; border-left: 3px solid transparent;
+  border-radius: var(--radius); color: var(--text); text-decoration: none;
+}
+.menu-item:hover { background: var(--surface-2); }
+.menu-item.active { border-left-color: var(--accent); background: var(--surface-2); font-weight: 700; }
+@media (min-width: 860px) {
+  .admin-body { display: grid; grid-template-columns: 16rem minmax(0, 1fr); align-items: start; }
+  .admin-menu { position: sticky; top: 0; padding: 1.25rem 0 1.25rem 1rem; }
+  .admin-menu-toggle { display: none; }
+  .admin-menu nav, .admin-menu nav[data-open] { display: grid; gap: 1.25rem; margin: 0; padding: 0; background: none; border: 0; }
+  .admin-body .page { margin: 0; max-width: 1000px; }
+}
+.worker-status { padding: .6rem .9rem; background: var(--surface); border: 1px solid var(--border); border-left: 3px solid #4f9a5e; border-radius: var(--radius); }
+.worker-status.dead { border-left-color: var(--accent); color: var(--accent-text); font-weight: 700; }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr)); gap: .75rem; margin: 0; }
+.stat { display: grid; gap: .1rem; padding: .7rem .9rem; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); border-left-width: 3px; }
+.stat dt { color: var(--muted); font-size: .8rem; }
+.stat dd { margin: 0; font-size: 1.6rem; font-weight: 700; }
+.stat.running { border-left-color: var(--accent-text); }
+.stat.failed { border-left-color: var(--accent); }
+.task-error { color: var(--accent-text); white-space: pre-wrap; word-break: break-word; max-width: 32rem; }
 .admin-tag { margin-right: auto; background: var(--accent); color: #1a0a0e; border-color: var(--accent); }
 
 /* ---- page ---- */
@@ -142,7 +177,9 @@ dialog.modal {
   border: 1px solid var(--border); border-radius: 6px;
 }
 dialog.modal::backdrop { background: #000a; }
-dialog.modal > .title-row { margin-bottom: 1rem; }
+dialog.modal > .title-row { margin-bottom: 1rem; align-items: flex-start; }
+dialog.modal > .title-row button.icon { flex: none; }
+dialog.modal h1.disp { font-size: clamp(1.5rem, 5vw, 2rem); }
 
 /* ---- admin table ---- */
 .table-wrap { overflow-x: auto; }

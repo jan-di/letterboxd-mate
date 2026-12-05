@@ -18,7 +18,7 @@ Invite-only, built for a handful of users.
 
 In VS Code: install the recommended extensions, copy the env file (first command below), then click
 **▶ Start Dev** in the status bar (or run the task *Start all Dev Services*). It starts Postgres,
-the backend and the frontend, each in its own terminal. The CLI/manual steps are:
+the backend, the worker and the frontend, each in its own terminal. The CLI/manual steps are:
 
 ```sh
 cp backend/.env.example backend/.env
@@ -28,8 +28,9 @@ cd backend
 uv sync
 uv run mate user create jan --admin      # prompts for password
 uv run mate serve --reload --port 8000
+uv run mate worker --reload              # second terminal: background worker, restarts on code changes
 
-cd ../frontend                           # second terminal
+cd ../frontend                           # another terminal
 pnpm install
 pnpm dev                                 # http://localhost:5173, proxies /api to :8000
 ```
@@ -46,7 +47,17 @@ Lint: `uv run ruff check . && uv run ruff format .`
 mate user create NAME [--admin]     mate user list      mate user set-password NAME     mate user set-admin NAME [--revoke]
 mate invite create --note "Anna"    mate invite list    mate invite revoke ID
 mate serve                          mate db upgrade   (manual; serve migrates on startup)
+mate worker [--reload|--check]      (background worker; exactly one, see below)
 ```
+
+`mate worker` runs the scheduler and the task queue ([docs/spec/worker.md](docs/spec/worker.md)). In
+production it is a **second container** from the same image (`command: mate worker`), with the same
+environment as the API. Run exactly one; a second one refuses to start. It does not migrate: start the
+API first (it waits up to a minute for the schema). In development run `uv run mate worker --reload` (restarts on code changes) in
+another terminal. Admins see the worker's heartbeat and all tasks under *Admin → Tasks*;
+`mate worker --check` exits 0 if the worker is alive and 1 otherwise, which makes it the container
+health check of the worker (e.g. `HEALTHCHECK --start-period=60s CMD mate worker --check`, or the
+equivalent in your orchestrator).
 
 `mate invite create` prints a one-time link (`<MATE_PUBLIC_URL>/register?token=…`). The invitee
 chooses their own username and password there. Links expire (default 72h) and work once.

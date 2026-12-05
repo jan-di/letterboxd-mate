@@ -38,5 +38,7 @@ There is no per-action or per-message channel selection. (A later extension coul
 - An action produces messages; a message belongs to exactly one Workspace and records which action
   produced it and when.
 - Delivery to each channel is independent; a failing channel must not prevent delivery to others.
+  External channels are served through [task queues](worker.md#messages-and-channels) so that their
+  rate limits can be respected.
 - Further message structure (content format, retention) is an **open question** to be specified
   before the first action is implemented.

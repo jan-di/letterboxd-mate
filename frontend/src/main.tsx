@@ -16,6 +16,7 @@ import { AuthProvider, useAuth } from "./auth";
 import { AdminLayout, AppLayout } from "./components/Layout";
 import { I18nProvider, useI18n } from "./i18n";
 import Admin from "./pages/Admin";
+import AdminTasks from "./pages/AdminTasks";
 import Home from "./pages/Home";
 import Login from "./pages/Login";
 import Register from "./pages/Register";
@@ -65,7 +66,9 @@ const router = createBrowserRouter(
           </RequireAuth>
         }
       >
-        <Route index element={<Admin />} />
+        <Route index element={<Navigate to="tasks" replace />} />
+        <Route path="cache/:kind" element={<Admin />} />
+        <Route path="tasks" element={<AdminTasks />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Route>,

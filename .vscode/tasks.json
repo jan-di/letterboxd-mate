@@ -11,6 +11,15 @@
       "presentation": { "panel": "dedicated", "reveal": "always", "group": "dev-services" }
     },
     {
+      "label": "Worker",
+      "type": "shell",
+      "command": "uv run mate worker --reload",
+      "options": { "cwd": "${workspaceFolder}/backend" },
+      "isBackground": true,
+      "problemMatcher": [],
+      "presentation": { "panel": "dedicated", "reveal": "always", "group": "dev-services" }
+    },
+    {
       "label": "Frontend",
       "type": "shell",
       "command": "pnpm install && pnpm dev",
@@ -38,7 +47,7 @@
     },
     {
       "label": "Start all Dev Services",
-      "dependsOn": ["Dev Docker Compose: Up", "Backend", "Frontend"],
+      "dependsOn": ["Dev Docker Compose: Up", "Backend", "Worker", "Frontend"],
       "dependsOrder": "parallel",
       "problemMatcher": []
     }

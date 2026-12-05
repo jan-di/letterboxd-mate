@@ -22,10 +22,25 @@ Admins can browse everything in the [cache](caching.md).
 - Per kind: total entry count and a paginated, searchable list of entries.
 - Per entry: the cached fields, when it was fetched, and whether it is stale (older than its TTL).
 
-Kinds so far:
+Kinds so far (the menu lists them in this order, grouped by service):
 
 | Kind | Content | Search by |
 | --- | --- | --- |
 | `letterboxd-users` | Letterboxd member profile snapshots | username, display name, Letterboxd id |
-| `kinoheld-cinemas` | Kinoheld cinema (venue) snapshots | name, city, Kinoheld id |
 | `letterboxd-lists` | Letterboxd list snapshots | name, owner, Letterboxd id |
+| `kinoheld-cinemas` | Kinoheld cinema (venue) snapshots | name, city, Kinoheld id |
+
+## Tasks
+
+Admins can browse the [task queue and its history](worker.md#tasks), read-only.
+
+- Strictly **read-only**: no retrying, cancelling or deleting of tasks.
+- Like the cache, tasks are shown **without reference to Workspaces** and without their payload; only
+  type, queue, status and timing are shown.
+- **Worker status** at the top: alive (with start time, last heartbeat and the task it is running
+  now) or **not alive** (last heartbeat, or "never started"), see [heartbeat](worker.md#heartbeat).
+- Summary: the number of tasks per status.
+- Paginated list, newest first, filterable by status, queue and type (free text on the type).
+- Per task: type, queue, status, attempts (of maximum), created, scheduled for (`run_at`), started,
+  finished, duration, and the error if there is one.
+- Finished tasks disappear after the [retention period](worker.md#tasks) (30 days).

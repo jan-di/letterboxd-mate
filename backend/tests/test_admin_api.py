@@ -1,6 +1,7 @@
 from datetime import UTC, datetime, timedelta
 
 from httpx import AsyncClient
+from sqlalchemy import text
 from test_workspaces_api import PW, login, make_workspace
 
 from letterboxd_mate.models import LetterboxdUser, WorkspaceLetterboxdUser
@@ -99,3 +100,62 @@ async def test_admin_area_is_read_only(app, db):
     admin = await admin_login(app, db)
     r = await admin.delete("/api/admin/cache/letterboxd-users/A1")
     assert r.status_code in (404, 405)
+
+
+async def test_task_routes_require_admin(app, client, db):
+    for path in ("/api/admin/tasks", "/api/admin/tasks/summary"):
+        assert (await client.get(path)).status_code == 401
+    user = await login(app, db, "normal")
+    for path in ("/api/admin/tasks", "/api/admin/tasks/summary"):
+        assert (await user.get(path)).status_code == 403
+
+
+async def test_task_browser(app, db):
+    from letterboxd_mate.services import tasks as svc
+
+    await svc.enqueue(db, "cinema.fetch", {"secret": "payload"})
+    await svc.enqueue(db, "telegram.send", queue="telegram", throttle_key="c1")
+    t = await svc.claim(db)
+    await svc.fail(db, t, "kaputt", retry=False)
+    await db.commit()
+    admin = await admin_login(app, db)
+
+    r = await admin.get("/api/admin/tasks/summary")
+    assert r.json() == {
+        "counts": {"pending": 1, "running": 0, "done": 0, "failed": 1},
+        "queues": ["default", "telegram"],
+        "worker": None,  # never started
+    }
+    r = await admin.get("/api/admin/tasks")
+    body = r.json()
+    assert body["total"] == 2
+    assert all("payload" not in i and "workspace_id" not in i for i in body["items"])
+    assert {i["type"] for i in body["items"]} == {"cinema.fetch", "telegram.send"}
+
+    r = await admin.get("/api/admin/tasks", params={"status": "failed"})
+    (item,) = r.json()["items"]
+    assert (item["error"], item["attempts"], item["max_attempts"]) == ("kaputt", 1, 3)
+    r = await admin.get("/api/admin/tasks", params={"queue": "telegram"})
+    assert [i["type"] for i in r.json()["items"]] == ["telegram.send"]
+    r = await admin.get("/api/admin/tasks", params={"type": "FETCH"})
+    assert [i["type"] for i in r.json()["items"]] == ["cinema.fetch"]
+    r = await admin.get("/api/admin/tasks", params={"limit": 1, "offset": 1})
+    assert r.json()["total"] == 2 and len(r.json()["items"]) == 1
+    assert (await admin.get("/api/admin/tasks", params={"status": "bogus"})).status_code == 422
+
+
+async def test_worker_status(app, db):
+    from letterboxd_mate.services import tasks as svc
+
+    admin = await admin_login(app, db)
+    started = datetime.now(UTC) - timedelta(hours=1)
+    await svc.beat(db, started, "cinema.fetch")
+    await db.commit()
+    worker = (await admin.get("/api/admin/tasks/summary")).json()["worker"]
+    assert worker["alive"] is True
+    assert worker["current_task"] == "cinema.fetch"
+    assert worker["started_at"].startswith(started.strftime("%Y-%m-%dT%H:%M"))
+
+    await db.execute(text("UPDATE worker_heartbeat SET last_seen = now() - interval '2 minutes'"))
+    await db.commit()
+    assert (await admin.get("/api/admin/tasks/summary")).json()["worker"]["alive"] is False

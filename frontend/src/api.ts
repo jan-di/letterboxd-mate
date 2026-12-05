@@ -106,6 +106,35 @@ export interface CinemaSearch {
   radiusKm?: number;
 }
 
+export type TaskStatus = "pending" | "running" | "done" | "failed";
+
+export interface AdminTask {
+  id: string;
+  queue: string;
+  type: string;
+  status: TaskStatus;
+  attempts: number;
+  max_attempts: number;
+  created_at: string;
+  run_at: string;
+  started_at: string | null;
+  finished_at: string | null;
+  error: string | null;
+}
+
+export interface WorkerStatus {
+  alive: boolean;
+  started_at: string;
+  last_seen: string;
+  current_task: string | null;
+}
+
+export interface TaskSummary {
+  counts: Record<TaskStatus, number>;
+  queues: string[];
+  worker: WorkerStatus | null; // null: never started
+}
+
 export interface CacheKind {
   kind: string;
   label: string;
@@ -246,4 +275,11 @@ export const api = {
       "GET",
       `/api/admin/cache/kinoheld-cinemas?q=${encodeURIComponent(q)}&limit=${limit}&offset=${offset}`,
     ),
+  adminTaskSummary: () => request<TaskSummary>("GET", "/api/admin/tasks/summary"),
+  adminTasks: (f: { status: string; queue: string; type: string }, limit: number, offset: number) => {
+    const params = new URLSearchParams({ type: f.type, limit: String(limit), offset: String(offset) });
+    if (f.status) params.set("status", f.status);
+    if (f.queue) params.set("queue", f.queue);
+    return request<{ total: number; items: AdminTask[] }>("GET", `/api/admin/tasks?${params}`);
+  },
 };

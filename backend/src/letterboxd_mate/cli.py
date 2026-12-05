@@ -174,3 +174,60 @@ def serve(
     import uvicorn
 
     uvicorn.run("letterboxd_mate.app:create_app", factory=True, host=host, port=port, reload=reload)
+
+
+@app.command()
+def worker(
+    reload: Annotated[
+        bool, typer.Option("--reload", help="Development: restart when the code changes.")
+    ] = False,
+    check: Annotated[
+        bool, typer.Option("--check", help="Health check: exit 0 if a worker is alive, else 1.")
+    ] = False,
+) -> None:
+    """Run the background worker (scheduler + task executor). Exactly one may run."""
+    import logging
+
+    if check:
+        from .services import tasks
+
+        _, alive = _run(tasks.worker_state)
+        typer.echo("alive" if alive else "no heartbeat")
+        raise typer.Exit(0 if alive else 1)
+
+    logging.basicConfig(
+        level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s"
+    )
+    if reload:
+        _worker_with_reload()
+        return
+
+    from .worker import WorkerAlreadyRunning, run_worker
+
+    try:
+        asyncio.run(run_worker(get_settings()))
+    except WorkerAlreadyRunning as e:
+        typer.secho(str(e), fg=typer.colors.RED, err=True)
+        raise typer.Exit(1) from None
+
+
+def _worker_with_reload() -> None:
+    """Run `mate worker` as a child process that is restarted whenever the package changes.
+
+    The child gets SIGINT, finishes its current task and exits (releasing the worker lock) before
+    the new one starts.
+    """
+    import sys
+    from pathlib import Path
+
+    from watchfiles import PythonFilter, run_process
+
+    src = Path(__file__).parent
+    typer.echo(f"Watching {src} for changes.")
+    run_process(
+        src,
+        target=f"{sys.executable} -c 'from letterboxd_mate.cli import app; app()' worker",
+        target_type="command",
+        watch_filter=PythonFilter(),
+        sigint_timeout=30,  # let a running task finish before the old worker is killed
+    )

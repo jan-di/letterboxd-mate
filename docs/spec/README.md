@@ -16,10 +16,11 @@ be resolved in the spec before they are implemented.
 | [letterboxd-users.md](letterboxd-users.md) | Letterboxd users tracked by a Workspace |
 | [channels.md](channels.md) | How a Workspace communicates (outbound) |
 | [actions.md](actions.md) | Actions: what a Workspace does, and the predefined action types |
+| [worker.md](worker.md) | The background worker, the task queue and the scheduler |
 | [integrations.md](integrations.md) | Rules for external services and our own API clients |
 | [caching.md](caching.md) | How external data is cached in the database |
 | [ui.md](ui.md) | The web UI: screens, responsiveness, languages, visual identity |
-| [admin.md](admin.md) | The admin area: read-only cache browser |
+| [admin.md](admin.md) | The admin area: read-only cache and task browser |
 | [letterboxd-api.md](letterboxd-api.md) | The Letterboxd API client |
 | [kinoheld-api.md](kinoheld-api.md) | The Kinoheld GraphQL API client |
 

@@ -26,7 +26,7 @@ roles, Letterboxd users, channels, actions. These specs are **authoritative**.
 
 - `backend/src/letterboxd_mate/` – `app.py` (app factory, CSRF guard, SPA serving), `config.py`
   (`MATE_*` settings), `models.py`, `services/` (business logic, no HTTP), `api/` (routes, deps),
-  `cli.py`, `migrations/` (Alembic, lives inside the package).
+  `worker.py` (background worker: scheduler + task executor, `mate worker`), `cli.py`, `migrations/` (Alembic, lives inside the package).
 - `backend/tests/` – pytest against a real Postgres (`mate_test` database, created by the test suite if missing).
 - `frontend/src/` – `api.ts` (fetch client), `auth.tsx`, `pages/`.
 

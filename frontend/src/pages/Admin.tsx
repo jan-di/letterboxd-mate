@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Navigate, useParams } from "react-router-dom";
 import {
   api,
   ApiError,
@@ -314,18 +315,23 @@ function ListsCache() {
   );
 }
 
+const KINDS = ["letterboxd-users", "kinoheld-cinemas", "letterboxd-lists"] as const;
+
+/** One cache kind, chosen in the admin menu (`/admin/cache/:kind`). */
 export default function Admin() {
   const { t, formatNumber } = useI18n();
-  const [kinds, setKinds] = useState<CacheKind[] | null>(null);
-  const [kind, setKind] = useState("letterboxd-users");
+  const { kind = "" } = useParams();
+  const [info, setInfo] = useState<CacheKind | null>(null);
   const [error, setError] = useState("");
 
   useEffect(() => {
     api
       .adminCacheKinds()
-      .then(setKinds)
+      .then((all) => setInfo(all.find((k) => k.kind === kind) ?? null))
       .catch((e) => setError(e instanceof ApiError ? e.message : t("common.requestFailed")));
-  }, [t]);
+  }, [kind, t]);
+
+  if (!KINDS.includes(kind as (typeof KINDS)[number])) return <Navigate to="/admin" replace />;
 
   const ttl = (seconds: number) =>
     seconds % 86400 === 0
@@ -335,37 +341,18 @@ export default function Admin() {
   return (
     <>
       <div className="page-title">
-        <h1 className="disp">{t("admin.cache")}</h1>
+        <h1 className="disp">{t(`admin.kind.${kind as (typeof KINDS)[number]}`)}</h1>
       </div>
-      <p className="muted">{t("admin.cacheNote")}</p>
+      <p className="muted">
+        {t("admin.cacheNote")}
+        {info && <> {t("admin.entries", { count: info.count, ttl: ttl(info.ttl_seconds) })}</>}
+      </p>
       {error && <p className="error">{error}</p>}
-      {kinds && (
-        <ul className="list">
-          {kinds.map((k) => (
-            <li key={k.kind}>
-              <button className="secondary" onClick={() => setKind(k.kind)} aria-pressed={k.kind === kind}>
-                {k.label}
-              </button>
-              <span className="muted">{t("admin.entries", { count: k.count, ttl: ttl(k.ttl_seconds) })}</span>
-            </li>
-          ))}
-        </ul>
-      )}
-      {kind === "letterboxd-users" && (
-        <section className="panel">
-          <LetterboxdUsersCache />
-        </section>
-      )}
-      {kind === "kinoheld-cinemas" && (
-        <section className="panel">
-          <CinemasCache />
-        </section>
-      )}
-      {kind === "letterboxd-lists" && (
-        <section className="panel">
-          <ListsCache />
-        </section>
-      )}
+      <section className="panel">
+        {kind === "letterboxd-users" && <LetterboxdUsersCache />}
+        {kind === "kinoheld-cinemas" && <CinemasCache />}
+        {kind === "letterboxd-lists" && <ListsCache />}
+      </section>
     </>
   );
 }

@@ -42,7 +42,9 @@ actually does.
   input (channels are outbound only).
 - Each action instance keeps its own state (for example what was already notified), so that restarts
   and repeated runs do not duplicate messages.
-- Scheduling and worker mechanics are an **open question**, specified when the first action is built.
+- Scheduling and execution mechanics (task queue, single worker, scheduler) are specified in
+  [worker.md](worker.md). Each type defines the interval of its runs there; until a type's trigger is
+  specified, it is not scheduled.
 
 ## Action types
 
