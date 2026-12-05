@@ -1,8 +1,9 @@
 import uuid
 from collections.abc import AsyncIterator
+from datetime import timedelta
 from typing import Annotated
 
-from fastapi import Cookie, Depends, HTTPException, Request, status
+from fastapi import Depends, HTTPException, Request, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..config import Settings
@@ -10,8 +11,6 @@ from ..kinoheld import KinoheldClient
 from ..letterboxd import LetterboxdClient
 from ..models import User, Workspace
 from ..services import auth, workspaces
-
-SESSION_COOKIE = "mate_session"
 
 
 async def get_db(request: Request) -> AsyncIterator[AsyncSession]:
@@ -28,9 +27,28 @@ DB = Annotated[AsyncSession, Depends(get_db)]
 SettingsDep = Annotated[Settings, Depends(get_settings_dep)]
 
 
-async def current_user(
-    db: DB, token: Annotated[str | None, Cookie(alias=SESSION_COOKIE)] = None
-) -> User:
+def set_session_cookie(response: Response, settings: Settings, token: str) -> None:
+    response.set_cookie(
+        settings.session_cookie_name,
+        token,
+        max_age=settings.session_ttl_days * 86400,
+        httponly=True,
+        secure=settings.cookie_secure,
+        samesite="lax",
+        path="/",
+    )
+
+
+def client_ip(request: Request) -> str:
+    """The peer address; behind a trusted proxy uvicorn has already applied X-Forwarded-For."""
+    return request.client.host if request.client else "unknown"
+
+
+async def current_user(request: Request, response: Response, db: DB, settings: SettingsDep) -> User:
+    token = request.cookies.get(settings.session_cookie_name)
+    if token and await auth.touch_session(db, token, timedelta(days=settings.session_ttl_days)):
+        await db.commit()
+        set_session_cookie(response, settings, token)  # keep the cookie in step with the session
     user = await auth.get_user_by_session(db, token) if token else None
     if user is None:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Not authenticated")

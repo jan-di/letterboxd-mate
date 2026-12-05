@@ -1,6 +1,8 @@
 import asyncio
+import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
+from urllib.parse import urlparse
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -17,7 +19,7 @@ from .api import (
     routes_messages,
     routes_workspaces,
 )
-from .api.ratelimit import LoginThrottle
+from .api.ratelimit import AttemptLimiter
 from .api.schemas import HealthOut
 from .config import Settings, get_settings
 from .db import make_engine, make_sessionmaker, wait_for_db
@@ -27,10 +29,25 @@ from .messaging.telegram_handler import make_bot
 
 CSRF_HEADER = "x-mate-csrf"
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
+LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
+# Images (posters, avatars) come from external https hosts; everything else is same-origin.
+CSP = (
+    "default-src 'self'; img-src 'self' https: data:; style-src 'self' 'unsafe-inline'; "
+    "object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+)
+# Swagger UI / ReDoc load their assets from a CDN and inline scripts, which the CSP would block.
+NO_CSP_PATHS = {"/docs", "/redoc"}
+
+log = logging.getLogger(__name__)
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
+    if not settings.cookie_secure and urlparse(settings.public_url).hostname not in LOCAL_HOSTS:
+        log.warning(
+            "MATE_PUBLIC_URL is not https://: session cookies are sent without the Secure flag. "
+            "Serve the app over HTTPS and set MATE_PUBLIC_URL accordingly."
+        )
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -49,7 +66,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app = FastAPI(title="letterboxd-mate", lifespan=lifespan)
     app.state.settings = settings
-    app.state.login_throttle = LoginThrottle()
+    app.state.login_limiter = AttemptLimiter()
     app.state.kinoheld = KinoheldClient(url=settings.kinoheld_url)
     # None when no credentials are configured; routes needing it then answer 503.
     app.state.letterboxd = (
@@ -76,6 +93,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         ):
             return JSONResponse({"detail": "Missing CSRF header"}, status_code=403)
         return await call_next(request)
+
+    @app.middleware("http")
+    async def security_headers(request: Request, call_next):
+        response = await call_next(request)
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["Referrer-Policy"] = "same-origin"
+        if request.url.path not in NO_CSP_PATHS:
+            response.headers["Content-Security-Policy"] = CSP
+        if settings.cookie_secure:
+            response.headers["Strict-Transport-Security"] = "max-age=31536000"
+        return response
 
     @app.exception_handler(RequestValidationError)
     async def validation_error(request: Request, exc: RequestValidationError):

@@ -1,30 +1,45 @@
 import time
-from collections import defaultdict
 
 
-class LoginThrottle:
-    """In-memory failed-login limiter, keyed by username. Fine for a single process."""
+class AttemptLimiter:
+    """In-memory sliding-window limiter for failed or sensitive attempts. Single process only.
 
-    def __init__(self, max_failures: int = 5, window_seconds: int = 900) -> None:
-        self.max_failures = max_failures
+    ``blocked`` and ``record`` are synchronous on purpose: callers check and record without an
+    ``await`` in between, so concurrent requests cannot slip past the limit together.
+    """
+
+    def __init__(self, window_seconds: int = 900, max_keys: int = 10_000) -> None:
         self.window = window_seconds
-        self._failures: dict[str, list[float]] = defaultdict(list)
+        self.max_keys = max_keys
+        self._hits: dict[str, list[float]] = {}
 
     def _recent(self, key: str) -> list[float]:
+        hits = self._hits.get(key)
+        if not hits:
+            return []
         cutoff = time.monotonic() - self.window
-        recent = [t for t in self._failures[key] if t > cutoff]
+        recent = [t for t in hits if t > cutoff]
         if recent:
-            self._failures[key] = recent
+            self._hits[key] = recent
         else:
-            self._failures.pop(key, None)
+            del self._hits[key]
         return recent
 
-    def blocked(self, key: str) -> bool:
-        return len(self._recent(key)) >= self.max_failures
+    def blocked(self, key: str, limit: int) -> bool:
+        return len(self._recent(key)) >= limit
 
-    def record_failure(self, key: str) -> None:
-        self._recent(key)
-        self._failures[key].append(time.monotonic())
+    def record(self, key: str) -> None:
+        if key not in self._hits and len(self._hits) >= self.max_keys:
+            self._evict()
+        self._hits.setdefault(key, []).append(time.monotonic())
 
     def reset(self, key: str) -> None:
-        self._failures.pop(key, None)
+        self._hits.pop(key, None)
+
+    def _evict(self) -> None:
+        """Bound memory: drop expired keys, then the oldest ones, so key spraying can't grow it."""
+        for key in list(self._hits):
+            self._recent(key)
+        if len(self._hits) >= self.max_keys:
+            for key in list(self._hits)[: max(1, self.max_keys // 10)]:  # oldest first
+                del self._hits[key]

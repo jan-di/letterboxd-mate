@@ -15,6 +15,9 @@ class Settings(BaseSettings):
     public_url: str = "http://localhost:5173"
 
     session_ttl_days: int = 30
+    # Addresses of reverse proxies whose X-Forwarded-For is trusted (uvicorn syntax; "*" = all).
+    # Needed for per-IP login throttling behind a proxy; only trust proxies you control.
+    forwarded_allow_ips: str = "127.0.0.1"
     invite_ttl_hours: int = 72
 
     # Apply pending DB migrations on startup, so code and schema always match.
@@ -56,6 +59,12 @@ class Settings(BaseSettings):
     @property
     def cookie_secure(self) -> bool:
         return self.public_url.startswith("https://")
+
+    @property
+    def session_cookie_name(self) -> str:
+        # The __Host- prefix makes browsers refuse cookies set by subdomains or over plain HTTP.
+        # It requires Secure, so it is only used over HTTPS.
+        return "__Host-mate_session" if self.cookie_secure else "mate_session"
 
 
 @lru_cache

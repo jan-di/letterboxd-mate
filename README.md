@@ -94,7 +94,11 @@ Run it behind a TLS-terminating reverse proxy and set `MATE_PUBLIC_URL` to the `
 - Passwords: Argon2id. Sessions: random token in an HttpOnly, SameSite=Lax cookie; only its SHA-256
   is stored in Postgres, so sessions are revocable and a DB leak doesn't expose live tokens.
 - CSRF: state-changing `/api` calls must carry `X-Mate-CSRF: 1` (the SPA does this).
-- Login throttle: 5 failures per username per 15 min, in memory (single process; resets on restart).
+- Login throttle (in memory: single process, resets on restart), per 15 min: 5 attempts per IP + username
+  (cleared by a successful login), 20 per IP, 50 per username; 10 invalid invite tokens per IP.
+  Behind a reverse proxy set `MATE_FORWARDED_ALLOW_IPS` to the proxy's address, or the limits see only the proxy's IP.
+- Sessions expire 30 days after last use. Over HTTPS the cookie is `__Host-` prefixed and `Secure`; the app also
+  sends CSP, HSTS, `X-Frame-Options: DENY` and `nosniff`.
 
 ## License
 

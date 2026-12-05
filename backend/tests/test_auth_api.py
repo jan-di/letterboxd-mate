@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import update
 
@@ -204,3 +204,119 @@ async def test_user_output_shape(client, db):
     await make_user(db)
     r = await client.post("/api/auth/login", json={"username": "alice", "password": PW})
     assert set(r.json()) == {"id", "username", "is_admin"}  # never the password hash
+
+
+# --- hardening -------------------------------------------------------------------------
+
+
+async def test_parallel_guesses_cannot_exceed_the_throttle(client, db):
+    import asyncio
+
+    await make_user(db)
+    rs = await asyncio.gather(
+        *(
+            client.post("/api/auth/login", json={"username": "alice", "password": "wrong-wrong"})
+            for _ in range(12)
+        )
+    )
+    assert sorted(r.status_code for r in rs).count(401) == 5
+    assert [r.status_code for r in rs].count(429) == 7
+
+
+async def test_per_ip_throttle_covers_many_usernames(client):
+    codes = [
+        (
+            await client.post(
+                "/api/auth/login", json={"username": f"user{i}", "password": "wrong-wrong"}
+            )
+        ).status_code
+        for i in range(22)
+    ]
+    assert codes[:20] == [401] * 20 and codes[20:] == [429, 429]
+
+
+async def test_successful_login_clears_the_pair_counter(client, db):
+    await make_user(db)
+    for _ in range(4):
+        await client.post("/api/auth/login", json={"username": "alice", "password": "wrong-wrong"})
+    assert (
+        await client.post("/api/auth/login", json={"username": "alice", "password": PW})
+    ).status_code == 200
+    for _ in range(4):
+        await client.post("/api/auth/login", json={"username": "alice", "password": "wrong-wrong"})
+    assert (
+        await client.post("/api/auth/login", json={"username": "alice", "password": PW})
+    ).status_code == 200
+
+
+async def test_invalid_invites_are_throttled_per_ip(client):
+    codes = [(await client.get(f"/api/auth/invites/bogus{i}")).status_code for i in range(12)]
+    assert codes[:10] == [200] * 10 and codes[10:] == [429, 429]
+
+
+def test_limiter_memory_is_bounded():
+    from letterboxd_mate.api.ratelimit import AttemptLimiter
+
+    limiter = AttemptLimiter(max_keys=100)
+    for i in range(1000):
+        limiter.record(f"k{i}")
+    assert len(limiter._hits) <= 100
+
+
+async def test_old_password_hash_is_upgraded_on_login(client, db):
+    from argon2 import PasswordHasher
+
+    user = await make_user(db)
+    user.password_hash = PasswordHasher(time_cost=1, memory_cost=8, parallelism=1).hash(PW)
+    await db.commit()
+    weak = user.password_hash
+    assert (
+        await client.post("/api/auth/login", json={"username": "alice", "password": PW})
+    ).status_code == 200
+    await db.refresh(user)
+    assert user.password_hash != weak
+
+
+async def test_session_expiry_slides_forward(client, db):
+    from sqlalchemy import select
+
+    from letterboxd_mate.models import Session
+
+    await make_user(db)
+    await client.post("/api/auth/login", json={"username": "alice", "password": PW})
+    soon = datetime.now(UTC) + timedelta(days=3)
+    await db.execute(update(Session).values(expires_at=soon))
+    await db.commit()
+    r = await client.get("/api/auth/me")
+    assert r.status_code == 200 and "mate_session" in r.headers["set-cookie"]
+    expires = await db.scalar(select(Session.expires_at))
+    assert expires > soon + timedelta(days=20)
+
+
+async def test_security_headers(client):
+    r = await client.get("/api/health")
+    assert r.headers["x-content-type-options"] == "nosniff"
+    assert r.headers["x-frame-options"] == "DENY"
+    assert "frame-ancestors 'none'" in r.headers["content-security-policy"]
+    assert "strict-transport-security" not in r.headers  # plain-http test deployment
+
+
+async def test_https_deployment_uses_host_cookie_and_hsts(settings):
+    from httpx import ASGITransport, AsyncClient
+
+    from letterboxd_mate.app import create_app
+
+    app = create_app(settings.model_copy(update={"public_url": "https://mate.example"}))
+    async with app.router.lifespan_context(app):
+        async with app.state.sessionmaker() as db:
+            await make_user(db)
+        async with AsyncClient(
+            transport=ASGITransport(app=app),
+            base_url="https://test",
+            headers={"X-Mate-CSRF": "1"},
+        ) as c:
+            r = await c.post("/api/auth/login", json={"username": "alice", "password": PW})
+    assert r.status_code == 200
+    assert r.headers["set-cookie"].startswith("__Host-mate_session=")
+    assert "secure" in r.headers["set-cookie"].lower()
+    assert "strict-transport-security" in r.headers

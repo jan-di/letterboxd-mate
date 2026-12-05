@@ -1,5 +1,6 @@
 """Users, sessions and invites. Callers own the transaction (commit)."""
 
+import asyncio
 import re
 import uuid
 from datetime import UTC, datetime, timedelta
@@ -9,7 +10,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..models import Invite, Session, User
-from ..security import hash_password, hash_token, new_token, verify_password
+from ..security import hash_password, hash_token, needs_rehash, new_token, verify_password
 
 USERNAME_RE = re.compile(r"^[a-z0-9][a-z0-9_.-]{2,31}$")
 MIN_PASSWORD_LENGTH = 10
@@ -51,6 +52,11 @@ def check_password(password: str) -> None:
         raise WeakPassword(f"Password must be at least {MIN_PASSWORD_LENGTH} characters.")
 
 
+async def _hash(password: str) -> str:
+    # Argon2 is deliberately slow; keep it off the event loop so logins can't stall the app.
+    return await asyncio.to_thread(hash_password, password)
+
+
 # --- users -----------------------------------------------------------------------------
 
 
@@ -59,7 +65,7 @@ async def create_user(
 ) -> User:
     name = normalize_username(username)
     check_password(password)
-    user = User(username=name, password_hash=hash_password(password), is_admin=is_admin)
+    user = User(username=name, password_hash=await _hash(password), is_admin=is_admin)
     db.add(user)
     try:
         await db.flush()
@@ -71,7 +77,7 @@ async def create_user(
 
 async def set_password(db: AsyncSession, user: User, password: str) -> None:
     check_password(password)
-    user.password_hash = hash_password(password)
+    user.password_hash = await _hash(password)
     # Changing a password signs the user out everywhere.
     await db.execute(delete(Session).where(Session.user_id == user.id))
 
@@ -82,8 +88,12 @@ async def get_user_by_name(db: AsyncSession, username: str) -> User | None:
 
 async def authenticate(db: AsyncSession, username: str, password: str) -> User | None:
     user = await get_user_by_name(db, username)
-    ok = verify_password(user.password_hash if user else None, password)
-    return user if ok and user and user.is_active else None
+    ok = await asyncio.to_thread(verify_password, user.password_hash if user else None, password)
+    if not (ok and user and user.is_active):
+        return None
+    if needs_rehash(user.password_hash):  # upgrade old hashes transparently; the caller commits
+        user.password_hash = await _hash(password)
+    return user
 
 
 # --- sessions --------------------------------------------------------------------------
@@ -96,6 +106,21 @@ async def create_session(db: AsyncSession, user: User, ttl: timedelta) -> str:
     db.add(Session(token_hash=hash_token(token), user_id=user.id, expires_at=_now() + ttl))
     await db.flush()
     return token
+
+
+async def touch_session(db: AsyncSession, token: str, ttl: timedelta) -> bool:
+    """Slide the expiry forward (at most once a day). True if the session was extended."""
+    now = _now()
+    res = await db.execute(
+        update(Session)
+        .where(
+            Session.token_hash == hash_token(token),
+            Session.expires_at > now,
+            Session.expires_at < now + ttl - timedelta(days=1),
+        )
+        .values(expires_at=now + ttl)
+    )
+    return res.rowcount > 0
 
 
 async def get_user_by_session(db: AsyncSession, token: str) -> User | None:

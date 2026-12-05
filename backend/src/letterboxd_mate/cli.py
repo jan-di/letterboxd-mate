@@ -173,7 +173,15 @@ def serve(
     """Run the API (and the built frontend, if MATE_STATIC_DIR is set). Migrates on startup."""
     import uvicorn
 
-    uvicorn.run("letterboxd_mate.app:create_app", factory=True, host=host, port=port, reload=reload)
+    uvicorn.run(
+        "letterboxd_mate.app:create_app",
+        factory=True,
+        host=host,
+        port=port,
+        reload=reload,
+        proxy_headers=True,
+        forwarded_allow_ips=get_settings().forwarded_allow_ips,
+    )
 
 
 @app.command()

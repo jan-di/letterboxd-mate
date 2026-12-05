@@ -20,6 +20,14 @@ def verify_password(password_hash: str | None, password: str) -> bool:
         return False
 
 
+def needs_rehash(password_hash: str) -> bool:
+    """True if the hash was made with weaker parameters than the current defaults."""
+    try:
+        return _hasher.check_needs_rehash(password_hash)
+    except InvalidHashError:
+        return False
+
+
 def new_token() -> str:
     return secrets.token_urlsafe(32)
 
