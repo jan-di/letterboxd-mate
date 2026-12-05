@@ -5,11 +5,13 @@ mail, ...) register a handler here that converts a message into their native for
 """
 
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Any, Protocol
 
+from sqlalchemy import exists, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..models import Message
+from ..models import ChannelLetterboxdUser, Message, WorkspaceChannel
 
 
 @dataclass(frozen=True)
@@ -25,10 +27,36 @@ class ChannelHandler(Protocol):
         """Convert the message and send it. Runs as a task, so it may be retried: it must be
         safe to call again after a failure."""
 
+    async def send_test(self, channel: Channel, workspace_name: str, ctx: Any) -> None:
+        """Send a short test message right away (not queued); raises if it cannot be sent."""
+
 
 HANDLERS: dict[str, ChannelHandler] = {}
 
 
-async def external_channels(db: AsyncSession, workspace_id) -> list[Channel]:
-    """The external channels of a workspace. There are none yet (the app feed is implicit)."""
-    return []
+def record_result(row: WorkspaceChannel, error: str | None) -> None:
+    """Remember how the latest attempt to send through a channel went (None: it worked)."""
+    row.last_attempt_at = datetime.now(UTC)
+    row.last_ok = error is None
+    row.last_error = error[:300] if error else None
+
+
+async def external_channels(
+    db: AsyncSession, workspace_id, letterboxd_id: str | None = None
+) -> list[Channel]:
+    """The external channels of a workspace that take a message about the Letterboxd user
+    `letterboxd_id` (the app feed is implicit): enabled ones that are not restricted to other
+    users. A message without a user only goes to unrestricted channels."""
+    stmt = select(WorkspaceChannel).where(
+        WorkspaceChannel.workspace_id == workspace_id, WorkspaceChannel.enabled
+    )
+    selected = exists().where(
+        ChannelLetterboxdUser.channel_id == WorkspaceChannel.id,
+        ChannelLetterboxdUser.letterboxd_id == letterboxd_id,
+    )
+    stmt = stmt.where(~WorkspaceChannel.users_restricted | selected)
+    rows = await db.scalars(stmt.order_by(WorkspaceChannel.created_at, WorkspaceChannel.id))
+    return [Channel(row.type, row.destination) for row in rows]
+
+
+from . import telegram_handler  # noqa: E402,F401  (registers the handler of the Telegram channel)

@@ -16,8 +16,10 @@ from ..letterboxd import NotFound as LetterboxdNotFound
 from ..models import (
     Action,
     ActionLetterboxdUser,
+    ChannelLetterboxdUser,
     LetterboxdUser,
     Workspace,
+    WorkspaceChannel,
     WorkspaceLetterboxdUser,
 )
 
@@ -169,6 +171,14 @@ async def remove_user(db: AsyncSession, workspace: Workspace, lid: str) -> None:
     )
     if result.rowcount == 0:
         raise NotFound("That Letterboxd user is not in this workspace.")
+    await db.execute(
+        delete(ChannelLetterboxdUser).where(
+            ChannelLetterboxdUser.letterboxd_id == lid,
+            ChannelLetterboxdUser.channel_id.in_(
+                select(WorkspaceChannel.id).where(WorkspaceChannel.workspace_id == workspace.id)
+            ),
+        )
+    )
     await db.execute(
         delete(ActionLetterboxdUser).where(
             ActionLetterboxdUser.letterboxd_id == lid,

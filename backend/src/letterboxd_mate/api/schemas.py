@@ -328,3 +328,55 @@ class MessageOut(Response):
 class MessagesOut(Response):
     items: list[MessageOut]
     next_cursor: str | None  # pass as `before` for the next, older page
+
+
+# --- channels --------------------------------------------------------------------------
+
+
+class ChannelOut(Response):
+    id: uuid.UUID
+    type: Literal["telegram"]
+    title: str  # Telegram: the group's title or the person's name
+    chat_type: str | None  # Telegram: private, group or supergroup
+    # The latest attempt to send something through the channel (null: none yet) and its result.
+    last_attempt_at: datetime | None
+    last_ok: bool | None
+    last_error: str | None  # if it failed
+    enabled: bool
+    letterboxd_users: list[LetterboxdUserOut] | None  # null: all users; may be empty
+
+
+class ChannelUpdateIn(Request):
+    """Fields left out stay unchanged. `letterboxd_user_ids`: a list restricts the channel to
+    those users of the workspace, an explicit `null` uses all of them again."""
+
+    enabled: bool | None = None
+    letterboxd_user_ids: list[str] | None = Field(default=None, min_length=1, max_length=500)
+
+
+class ChannelsOut(Response):
+    telegram_configured: bool  # false: no bot token, Telegram channels cannot be added
+    items: list[ChannelOut]
+
+
+class PairingCreateIn(Request):
+    chat: Literal["private", "group"]
+
+
+class PairingOut(Response):
+    """`url` opens Telegram; `command` is what to send manually. Both contain the code, which is
+    only returned when the pairing is created."""
+
+    id: uuid.UUID
+    chat: Literal["private", "group"]
+    bot_username: str  # the bot's name without "@", to find it in Telegram if the link fails
+    url: str
+    command: str
+    expires_at: datetime
+
+
+class PairingStatusOut(Response):
+    status: Literal["waiting", "done", "expired"]
+    error: str | None  # why the chat could not be connected yet (status waiting)
+    channel: ChannelOut | None  # status done
+    expires_at: datetime

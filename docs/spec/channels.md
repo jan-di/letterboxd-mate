@@ -5,23 +5,40 @@ several channels.
 
 ## Direction
 
-Channels are **outbound only** for now: the Workspace sends messages; users cannot send commands or
-replies back through a channel. Inbound interaction is a possible later extension and requires a spec
-change.
+Channels are **outbound only**: the Workspace sends messages; users cannot send commands or
+replies back through a channel. The one exception is **pairing**: to connect a channel (see
+[Telegram](#telegram)) the bot listens for its two commands, `/pair` and `/start`. Other inbound interaction is a possible later extension and requires a spec change.
 
 ## Routing
 
-Every message produced by any action of a Workspace is delivered to **all** channels of that Workspace.
-There is no per-action or per-message channel selection. (A later extension could add it; not now.)
+Every message produced by any action of a Workspace is delivered to **all** channels of that Workspace
+that take it. There is no per-action or per-message channel selection. (A later extension could add
+it; not now.) Like [actions](actions.md#letterboxd-users-per-action), an external channel has two
+basic settings:
+
+- **Enabled** (default yes). A disabled channel receives nothing; deliveries that were already
+  enqueued are dropped. The app feed cannot be disabled.
+- **Letterboxd users**: by default the channel takes messages about **all** of the Workspace's
+  [Letterboxd users](letterboxd-users.md); optionally it is restricted to a selected **subset**, and
+  then only receives messages whose Letterboxd user (the `user` of the message) is in it. Messages
+  without a user only go to unrestricted channels. The rules for the selection are those of
+  actions: at least one user when saving, and a selection that is emptied by removing a user stays
+  restricted, to nobody.
+
+Both are checked when the message is written (when the delivery tasks are enqueued) and `enabled`
+once more when the delivery is sent.
 
 ## Channel types
 
 | Type | Status |
 | --- | --- |
-| **App feed** | Built in. Initial and only type implemented first |
-| Telegram private chat | Planned |
-| Telegram group | Planned |
+| **App feed** | Built in |
+| **Telegram** (private chat or group) | Implemented |
 | Mail / mailing list | Planned |
+
+Managers add and remove external channels in the Workspace settings; all members can see them.
+Removing a channel stops further deliveries; already enqueued deliveries to it are dropped. The
+feed channel cannot be removed.
 
 ### App feed
 
@@ -67,7 +84,8 @@ Types so far:
   - `source`: `kind` (`list` or `dynamic_list`), `name` and `url` (the list; for a dynamic list
     the name is absent and `sort`, `limit` are given instead, plus the `url` of the matching
     Letterboxd films page)
-  - `film`: id, name, release year, poster URL, url; absent if the user is *done*
+  - `film`: as in `activity` below (id, name, release year, poster URL, url, directors and, if
+    known, the statistics); absent if the user is *done*
   - `rank`: the film's rank in the source; absent if *done*
 
 - **`activity`** (from the [Activity](actions.md#activity) action):
@@ -79,12 +97,118 @@ Types so far:
     half star, 0.5 to 5)
   - `rating` (the user's stars, 0.5 to 5), `liked`, `rewatch`, `tags`: details of the log entry,
     where they apply and are set
-  - `review`: `text` (**plain text**, markup removed) and `spoilers`; only if there is a review
+  - `review`: `text` (plain text), `html` (the same text with **safe formatting markup**: bold,
+    italic, underline, strikethrough, links to http(s), code, quotes and line breaks; everything
+    else is removed and only its text stays; see `markup.py`) and `spoilers` (the whole review);
+    only if there is a review. Messages stored before `html` existed only have `text`
   - `ranks`: list of `{source, rank}` for the lists with *Show rank* (diary and review only)
+
+### Telegram
+
+A Telegram channel delivers to **one chat**: a private chat with one person, or a group.
+
+- **One bot for the whole application**, configured with `MATE_TELEGRAM_BOT_TOKEN`. Every
+  Telegram channel of every Workspace uses it. Without the token, Telegram channels cannot be
+  added and the UI says so.
+- A channel stores the chat id (`destination`), the chat type (`private`, `group`, `supergroup`)
+  and a title (the group's title, or the person's name) for display.
+- The same chat can be a channel of several Workspaces, but at most once per Workspace.
+
+#### Pairing (adding a channel)
+
+Telegram bots cannot message a chat before the chat has contacted the bot, and the chat id cannot
+be guessed, so a channel is added by **pairing**:
+
+1. The Manager chooses *private chat* or *group*. The app creates a **pairing**: a random,
+   single-use code that expires after **15 minutes** (stored hashed, never logged) and is bound to
+   the Workspace.
+2. The app shows a link (`https://t.me/<bot>?start=<code>` for a private chat,
+   `https://t.me/<bot>?startgroup=<code>` for a group, where Telegram lets the person choose the
+   group and adds the bot), the bot's name, and, as a fallback, the command to send manually, with
+   step-by-step instructions: `/pair <code>` for a private chat and `/pair@<bot> <code>` for a
+   group, where the bot's name makes sure only this bot reacts if the group has other bots.
+3. The worker listens to the bot (see [worker.md](worker.md#telegram-bot)). A `/pair <code>`
+   message with a valid code identifies the chat. The link's button makes Telegram send
+   `/start <code>` instead (that is all a link can do); with a code `/start` pairs like `/pair`.
+4. The bot sends a **confirmation message** to that chat ("connected to Workspace …"). Only if
+   that works is the channel created; this proves that messages can be delivered. If it fails
+   (for example the bot may not write in the group), the pairing stays open and shows the error.
+5. The UI, which polls the pairing, shows the connected chat. The pairing is used up.
+
+The bot's commands:
+
+- **`/pair <code>`** connects the chat as above. A missing, wrong, used or expired code is
+  answered with a short explanation.
+- **`/start`** (no code) only answers: what the bot is, which Workspaces this chat is connected to
+  (or that it is not connected yet) and that `/pair <code>` connects it. It changes nothing.
+- In a group a command without the bot's name reaches every bot there, so the bot only answers
+  `/start` and `/pair` without code when it is addressed (`/start@<bot>`); commands addressed to
+  another bot are ignored.
+
+All other messages the bot receives are ignored.
+
+#### Test message
+
+Every external channel remembers its **last send attempt**: when it was, whether it worked and,
+if not, the error. Deliveries and test messages both count; a failed delivery is recorded even
+though its task is retried, and a later success replaces it. The settings show this per channel.
+
+Every external channel has a **test message**: a Manager can have the app send a short message
+to the channel at any time, to check that it works. It is sent immediately (not queued), so the
+result or the error is shown at once. Test messages are not stored as messages and do not appear
+in the feed. A channel type's handler provides its test message. Test messages are limited to one
+every 5 seconds per channel.
+
+#### Presentation
+
+The Telegram handler converts a message into one or more chat messages (**MarkdownV2**, plus
+HTML for reviews). The format is that of the earlier Telegram bot of this project, in English (Telegram channels
+have no language setting yet), except that `next_unwatched` names the user and shows the film like
+an activity message:
+
+- **Poster**: if the message has a poster, the first chat message is a photo with the text as
+  caption (with notification); if sending the photo fails because Telegram cannot load the
+  picture, the same text is sent as a text message instead. Without poster it is a text message.
+  Follow-up chat messages are sent **silently** (no notification), 1 s apart in a private chat
+  and 3 s apart in a group, which respects Telegram's limits.
+- **`activity`**: caption
+  - first line by kind: `📖 <name> added to <possessive> diary:` (diary), `📝 <name> reviewed:`
+    (review), `⌛ <name> added to <possessive> watchlist:` (watchlist), `❤️ <name> liked:` (like),
+    `⭐ <name> rated:` followed by the stars (rating); `<possessive>` is the user's Letterboxd
+    pronoun, "their" if none;
+  - diary and review: a line with the user's stars (`★` per star, `½` for a half), ` ❤️` if
+    liked, ` 🔄` if rewatch, ` 📝` if there is a review; then a line with the tags (`#tag …`),
+    if any;
+  - an empty line, then the film: `[<name>](<url>) \(<year>\)`; the first director (` +N` for
+    more); a histogram of the ratings (ten characters of `　▁▂▃▄▅▆▇█`, relative to the highest
+    count, in brackets) and the average rating rounded to one decimal; `👁️ <watches> ❤️ <likes>
+    🗒️ <reviews>` with numbers abbreviated (`1.2K`, `3.4M`). The statistics lines are left out
+    when the statistics are unknown.
+  - Then, if there is a review, a **silent HTML message**: `📝 Review:` (with ` 🚨 Spoiler Alert
+    🚨` for spoilers, whose text is hidden in a spoiler), followed by the review text **with its formatting** (the safe markup above; code is left out in
+    spoilers, which Telegram cannot combine), shortened to
+    fit Telegram's limit.
+  - Then, if the film has ranks, a **silent message**: `📂 Appears in tracked lists:` with
+    `#<rank> <list name>` lines and, for dynamic lists, `🎬 Appears in tracked films:` with
+    `#<rank> <order> (Top <limit>)` lines.
+- **`next_unwatched`**: the intro names the Letterboxd user, since a Workspace has several:
+  `⏭️ Next for <name> on [<list>](<url>):` (dynamic list: `on [<order>](<url>) \\(Top <limit>\\)`).
+  Then the film as in an activity message (same film lines: title with year, first director,
+  histogram and average rating, statistics), with `#<rank>` in front of the title, and the film's
+  poster. If the user is *done*: `🏁 <name> is done with [<list>](<url>):` and the italic line `No
+  more unwatched films found on this list.` (dynamic list: `No more unwatched films found.`),
+  without poster. `<order>` is "by " and the order's name in title case, e.g.
+  `by Film Popularity This Week`.
+
+The code in `messaging/telegram_format.py` is the reference for the exact characters.
 
 ### Delivery
 
 Writing the message makes it appear in the app feed. For every **external** channel of the
 Workspace a delivery task is enqueued in the same transaction, see
-[worker.md](worker.md#messages-and-channels). There are no external channels yet; the handler
-interface and the fan-out exist and are tested with a fake channel.
+[worker.md](worker.md#messages-and-channels). Telegram channels are served through the queue
+`telegram`. If a chat message fails after the first one of a message was already sent, the rest is
+dropped (and logged) instead of retrying the whole message, so that nothing is sent twice.
+If Telegram answers with *flood control* ("retry in N seconds"), the handler waits that long (up to
+a minute) and sends the same chat message again, at most three times; nothing was sent by the
+failed attempt, so nothing is duplicated.

@@ -260,7 +260,7 @@ async def test_member_activity_parses_log_entries_and_plain_text_review():
         "like": True,
         "diaryDetails": {"rewatch": True},
         "review": {
-            "text": "<p>Great &amp; tense.</p><p>See it<br />twice</p>",
+            "text": "<p>Great &amp; <b>tense</b>.</p><p>See it<br />twice</p>",
             "containsSpoilers": True,
         },
         "tags2": [{"displayTag": "Noir"}],
@@ -273,6 +273,7 @@ async def test_member_activity_parses_log_entries_and_plain_text_review():
     assert [d.name for d in log.film.directors] == ["Michael Mann", "X"]
     assert (log.rating, log.like, log.diary_details.rewatch) == (4.0, True, True)
     assert log.review.text == "Great & tense.\nSee it\ntwice"
+    assert log.review.html == "Great &amp; <b>tense</b>.\n\nSee it\ntwice"
     assert log.review.contains_spoilers is True
     assert [t.display_tag for t in log.tags] == ["Noir"]
 

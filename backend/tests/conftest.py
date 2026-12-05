@@ -37,7 +37,15 @@ def _migrated():
 
 @pytest.fixture
 def settings() -> Settings:
-    return Settings(database_url=TEST_DB_URL, public_url="http://test", auto_migrate=False)
+    # No real integrations, whatever a local .env says: tests must never talk to Telegram.
+    return Settings(
+        database_url=TEST_DB_URL,
+        public_url="http://test",
+        auto_migrate=False,
+        telegram_bot_token=None,
+        letterboxd_client_id=None,
+        letterboxd_client_secret=None,
+    )
 
 
 @pytest.fixture(autouse=True)

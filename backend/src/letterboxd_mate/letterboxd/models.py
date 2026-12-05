@@ -2,8 +2,9 @@
 
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from ..markup import safe_html
 from .text import plain_text
 
 
@@ -113,8 +114,16 @@ class SearchResponse(BaseModel):
 class ReviewText(BaseModel):
     model_config = ConfigDict(extra="ignore", populate_by_name=True)
 
-    text: str
+    text: str  # plain text
+    html: str = ""  # the same with safe formatting markup, see markup.safe_html
     contains_spoilers: bool = Field(default=False, alias="containsSpoilers")
+
+    @model_validator(mode="before")
+    @classmethod
+    def _markup(cls, data):
+        if isinstance(data, dict) and isinstance(data.get("text"), str):
+            data = {**data, "html": safe_html(data["text"])}
+        return data
 
     @field_validator("text")
     @classmethod

@@ -7,7 +7,13 @@ import pytest
 from sqlalchemy import select, text
 
 from letterboxd_mate import worker as w
-from letterboxd_mate.letterboxd import FilmSummary, ListSummary, MemberSummary, NotFound
+from letterboxd_mate.letterboxd import (
+    FilmStatistics,
+    FilmSummary,
+    ListSummary,
+    MemberSummary,
+    NotFound,
+)
 from letterboxd_mate.messaging import channels
 from letterboxd_mate.models import (
     Action,
@@ -38,7 +44,9 @@ class FakeLetterboxd:
 
     @staticmethod
     def _film(i: str) -> FilmSummary:
-        return FilmSummary(id=i, name=f"Film {i}", releaseYear=2000)
+        return FilmSummary(
+            id=i, name=f"Film {i}", releaseYear=2000, directors=[{"name": f"Director {i}"}]
+        )
 
     def _filter(self, ids, unwatched_by, limit):
         if unwatched_by:
@@ -73,6 +81,16 @@ class FakeLetterboxd:
     async def get_film(self, film_id):
         self.calls.append(("get_film", film_id))
         return self._film(film_id)
+
+    async def film_statistics(self, film_id):
+        self.calls.append(("film_statistics", film_id))
+        return FilmStatistics.model_validate(
+            {
+                "rating": 3.5,
+                "counts": {"watches": 1200, "likes": 300, "reviews": 40},
+                "ratingsHistogram": [{"count": 1}, {"count": 5}],
+            }
+        )
 
 
 @pytest.fixture
@@ -185,6 +203,9 @@ async def test_first_run_announces_each_user_with_rank(db, lb):
     m1, m2 = msgs["U1"], msgs["U2"]
     assert (m1.type, m1.version, m1.action_id) == ("next_unwatched", 1, action.id)
     assert m1.payload["film"]["name"] == "Film b" and m1.payload["rank"] == 2
+    # The film comes with what a message shows about it: directors and statistics.
+    assert m1.payload["film"]["directors"] == ["Director b"]
+    assert m1.payload["film"]["watches"] == 1200 and m1.payload["film"]["histogram"] == [1, 5]
     assert m1.payload["source"] == {
         "kind": "list",
         "name": "Top films",
@@ -455,7 +476,7 @@ async def test_publish_enqueues_one_delivery_per_external_channel(
         async def deliver(self, db, message, channel, ctx):
             delivered.append((message.type, channel.destination))
 
-    async def external(db, workspace_id):
+    async def external(db, workspace_id, letterboxd_id=None):
         return [channels.Channel("fake", "chat-1"), channels.Channel("fake", "chat-2")]
 
     monkeypatch.setitem(channels.HANDLERS, "fake", Fake())

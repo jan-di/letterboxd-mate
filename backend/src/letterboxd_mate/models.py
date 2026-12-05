@@ -11,6 +11,7 @@ from sqlalchemy import (
     Integer,
     String,
     Text,
+    UniqueConstraint,
     func,
 )
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB, UUID
@@ -155,6 +156,8 @@ class LetterboxdFilm(Base):
     name: Mapped[str] = mapped_column(String(300))
     release_year: Mapped[int | None] = mapped_column(Integer)
     poster_url: Mapped[str | None] = mapped_column(String(500))
+    # Names; None: not stored yet (the row predates them), the film is fetched again when needed.
+    directors: Mapped[list[str] | None] = mapped_column(ARRAY(String(200)), default=None)
     fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
@@ -257,6 +260,72 @@ class Message(Base):
     version: Mapped[int] = mapped_column(Integer)
     payload: Mapped[dict] = mapped_column(JSONB)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class WorkspaceChannel(Base):
+    """An external channel of a workspace (docs/spec/channels.md). The app feed is implicit."""
+
+    __tablename__ = "channels"
+    __table_args__ = (
+        CheckConstraint("type IN ('telegram')", name="ck_channel_type"),
+        UniqueConstraint("workspace_id", "type", "destination", name="uq_channel_destination"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), index=True
+    )
+    type: Mapped[str] = mapped_column(String(16))
+    # Telegram: the chat id.
+    destination: Mapped[str] = mapped_column(String(64))
+    # Telegram: `private`, `group` or `supergroup`; and the group's title or the person's name.
+    chat_type: Mapped[str | None] = mapped_column(String(16), default=None)
+    title: Mapped[str] = mapped_column(String(200))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    # The last attempt to send something (a message or a test message) and how it went.
+    last_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
+    last_ok: Mapped[bool | None] = mapped_column(Boolean, default=None)
+    last_error: Mapped[str | None] = mapped_column(String(300), default=None)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
+    # True if restricted to the users in `channel_letterboxd_users` (possibly none), like actions.
+    users_restricted: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+
+
+class ChannelLetterboxdUser(Base):
+    """A Letterboxd user a channel is restricted to; only meaningful while the channel has
+    `users_restricted` (docs/spec/channels.md#routing)."""
+
+    __tablename__ = "channel_letterboxd_users"
+
+    channel_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("channels.id", ondelete="CASCADE"), primary_key=True
+    )
+    letterboxd_id: Mapped[str] = mapped_column(
+        ForeignKey("letterboxd_users.id", ondelete="RESTRICT"), primary_key=True, index=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class TelegramPairing(Base):
+    """A single-use code with which a Telegram chat is connected to a workspace
+    (docs/spec/channels.md#pairing-adding-a-channel). Only the SHA-256 of the code is stored."""
+
+    __tablename__ = "telegram_pairings"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), index=True
+    )
+    code_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    chat: Mapped[str] = mapped_column(String(8))  # what the manager chose: `private` or `group`
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    # Set when completed.
+    channel_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("channels.id", ondelete="SET NULL"), default=None
+    )
+    # The last reason the chat could not be connected (e.g. the bot may not write there).
+    error: Mapped[str | None] = mapped_column(String(300), default=None)
 
 
 class Action(Base):

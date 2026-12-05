@@ -39,6 +39,18 @@ class SourceRef(BaseModel):
     limit: int | None = None  # dynamic lists only
 
 
+class ActivityFilm(FilmRef):
+    """A film with what messages show about it: directors and, if they could be fetched, the
+    statistics (also used by `next_unwatched`)."""
+
+    directors: list[str] = []
+    rating: float | None = None
+    watches: int | None = None
+    likes: int | None = None
+    reviews: int | None = None
+    histogram: list[int] | None = None
+
+
 class NextUnwatched(MessageData):
     """A Letterboxd user's next unwatched film of a source changed (or was seen for the first
     time). `film` and `rank` are absent if the user has watched everything."""
@@ -48,22 +60,14 @@ class NextUnwatched(MessageData):
 
     user: UserRef
     source: SourceRef
-    film: FilmRef | None = None
+    film: ActivityFilm | None = None
     rank: int | None = None
-
-
-class ActivityFilm(FilmRef):
-    directors: list[str] = []
-    # Statistics, if they could be fetched.
-    rating: float | None = None
-    watches: int | None = None
-    likes: int | None = None
-    reviews: int | None = None
-    histogram: list[int] | None = None
 
 
 class ReviewRef(BaseModel):
     text: str  # plain text
+    # The text with safe formatting markup (markup.safe_html); absent in older messages.
+    html: str | None = None
     spoilers: bool = False
 
 

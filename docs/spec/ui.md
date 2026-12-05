@@ -29,7 +29,7 @@ shows the username.
 | Login / Register | `/login`, `/register` | anonymous | As today (registration via invite link only) |
 | Dashboard | `/` | app user | The Workspaces of the user, each with a preview of its feed; create a Workspace |
 | Workspace | `/workspaces/:id` | member | The Workspace's feed (the [app feed](channels.md#app-feed)) |
-| Workspace settings | `/workspaces/:id/settings` | member (Viewer: read-only) | Name, Letterboxd users, actions, members |
+| Workspace settings | `/workspaces/:id/settings` | member (Viewer: read-only) | Name, Letterboxd users, actions, channels, members |
 | Admin area | `/admin` | admin | See [Admin area](#admin-area) |
 
 ### Dashboard
@@ -44,20 +44,24 @@ shows the username.
 
 - The Workspace screen shows the feed, newest first, 30 entries at a time with a "load more"
   button. A link/button leads to the settings.
-- **`next_unwatched` frame**: the film's poster, "`#<rank>` <film> (<year>)" linking to the film,
-  and a line naming the list (linked; for a dynamic list the order and limit, e.g. "Most popular,
-  all time · top 100") and the Letterboxd user (avatar, display name). For a user who is *done*
-  there is no poster; the frame says the user has seen every film of the list. Texts come from
-  the language catalogs; the message itself holds no text.
+- **`next_unwatched` frame**: a line naming the Letterboxd user (avatar, display name) and the
+  list (linked; for a dynamic list the order and limit, e.g. "Most popular, all time · top 100"),
+  then the **standard film block**, the same as in the `activity` frame: the poster, "`#<rank>`
+  <film> (<year>)" linking to the film, the first director, and the film's statistics (average
+  with histogram, watches, likes, reviews) where known. For a user who is *done* there is no film
+  block; the frame says the user has seen every film of the list. Messages stored before
+  directors and statistics were part of the message show the block without them. Texts come
+  from the language catalogs; the message itself holds no text.
 - **`activity` frame**: a label for the kind (diary, review, watchlist, like, rating), the poster,
   the sentence ("<user> added to <their> diary"; the possessive comes from the user's Letterboxd
   pronoun, in German derived from its subject he/she, "their" otherwise),
   the film (linked, with year and the first director), the user's details of the log (stars, like,
   rewatch, tags), the film's statistics (average, watches, likes, reviews), the ranks in
-  tracked lists ("#3 in <list>") and the user. A review is shown below, folded away behind a
-  button if it has spoilers.
+  tracked lists ("#3 in <list>") and the user. A review is shown below with its formatting (bold,
+  italic, links, ...), folded away behind a button if it has spoilers, so it stays hidden until
+  clicked.
 - Settings consist of sections, in this order: general (rename), Letterboxd users (with the add
-  assistant, see [letterboxd-users.md](letterboxd-users.md)), **actions**, members, and last the
+  assistant, see [letterboxd-users.md](letterboxd-users.md)), **actions**, **channels**, members, and last the
   danger zone (delete Workspace: Manager only).
 - Viewers see the same sections without any controls that change something.
 - Destructive operations (delete Workspace, remove member) ask for confirmation.
@@ -117,6 +121,28 @@ save button.
   two checkboxes in the block.
 - **Compare with** (type `cinema_program`): a checkbox section in the block, one checkbox per
   option; any option, also the last one, can be unchecked.
+
+### Channels
+
+- Below the actions, a section lists the Workspace's **external channels** (the feed is not
+  listed) as **expandable blocks like the actions** (collapsed by default, accordion, same look):
+  the header shows the type, the title (chat name), the chat type and a state tag ("Disabled", or OK, failed, none yet from the channel's
+  [last send attempt](channels.md#test-message)) and, if restricted, the selected users as
+  overlapping pictures like action blocks; the expanded block
+  starts with the same **basic controls as an action block** (enabled switch, Users dropdown with
+  the list of users below), edited as a draft and saved with the bar like actions; then shows when
+  the last message was sent and its result (with the error) and holds,
+  for Managers, the **test message** button (its result is shown in the block) and the remove
+  button (asks for confirmation). Managers add channels with the assistant. Adding, removing and
+  testing are immediate operations; enabled and users are part of the draft.
+- **Add assistant** (a modal): step 1, choose the channel type (Telegram so far); step 2, for
+  Telegram choose *private chat* or *group*. Step 3 shows the numbered instructions for the
+  choice, the link to open (button), the bot's name and the fallback command (`/pair …`) with a copy button, and a status
+  "waiting for the message from Telegram…" with the remaining time. When the chat is connected
+  the modal shows its name and that a confirmation message was sent, and offers *Done*. If the
+  bot could not write to the chat, the error is shown and the assistant keeps waiting; if the code
+  expired it offers to start again. Without a configured bot the section says that Telegram is not
+  set up and offers nothing to add.
 
 ### Admin area
 

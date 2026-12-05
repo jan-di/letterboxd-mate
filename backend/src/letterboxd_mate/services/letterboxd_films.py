@@ -25,6 +25,7 @@ async def store(db: AsyncSession, films: list[FilmSummary]) -> None:
             "name": f.name,
             "release_year": f.release_year,
             "poster_url": f.poster_url,
+            "directors": [d.name for d in f.directors],
             "fetched_at": now,
         }
         for f in films
@@ -37,16 +38,21 @@ async def store(db: AsyncSession, films: list[FilmSummary]) -> None:
                 index_elements=[LetterboxdFilm.id],
                 set_={
                     c: stmt.excluded[c]
-                    for c in ("name", "release_year", "poster_url", "fetched_at")
+                    for c in ("name", "release_year", "poster_url", "directors", "fetched_at")
                 },
             )
         )
 
 
 async def get_film(db: AsyncSession, client: LetterboxdClient, film_id: str) -> LetterboxdFilm:
-    """Cached details, refetched when older than FILM_TTL; a stale copy is used if that fails."""
+    """Cached details, refetched when older than FILM_TTL (or stored without directors); a stale
+    copy is used if that fails."""
     cached = await db.get(LetterboxdFilm, film_id)
-    if cached is not None and _now() - cached.fetched_at < FILM_TTL:
+    if (
+        cached is not None
+        and cached.directors is not None
+        and _now() - cached.fetched_at < FILM_TTL
+    ):
         return cached
     try:
         film = await client.get_film(film_id)

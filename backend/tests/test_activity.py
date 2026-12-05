@@ -195,7 +195,7 @@ async def test_diary_message_carries_the_log_details_and_statistics(db, lb):
     assert p["kind"] == "diary" and p["when"].startswith("2026-01-01T10:01")
     assert (p["rating"], p["liked"], p["rewatch"], p["tags"]) == (4.5, True, True, ["noir"])
     assert p["pronoun"] == {"subject": "she", "possessive": "her"}
-    assert p["review"] == {"text": "Tense.", "spoilers": True}
+    assert p["review"] == {"text": "Tense.", "html": "Tense.", "spoilers": True}
     assert p["film"]["directors"] == ["Michael Mann"]
     assert (p["film"]["rating"], p["film"]["watches"], p["film"]["histogram"]) == (
         3.5,

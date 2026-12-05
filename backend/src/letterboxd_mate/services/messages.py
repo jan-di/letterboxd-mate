@@ -32,7 +32,9 @@ async def publish(
     db.add(message)
     await db.flush()
     await db.refresh(message, ["created_at"])
-    for channel in await channels.external_channels(db, workspace_id):
+    for channel in await channels.external_channels(
+        db, workspace_id, getattr(getattr(data, "user", None), "id", None)
+    ):
         handler = channels.HANDLERS.get(channel.kind)
         if handler is None:
             continue

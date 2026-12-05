@@ -8,9 +8,10 @@ import { useBackdropClose } from "../components/useBackdropClose";
 import { useI18n } from "../i18n";
 import { useWorkspace } from "../useWorkspace";
 import Actions from "./Actions";
+import Channels from "./Channels";
 import LetterboxdUsers from "./LetterboxdUsers";
 
-/** Workspace settings: general, members, Letterboxd users, actions. Viewers see it read-only. */
+/** Workspace settings: general, Letterboxd users, actions, channels, members. Viewers see it read-only. */
 export default function WorkspaceSettings() {
   const { id = "" } = useParams();
   const { t } = useI18n();
@@ -147,6 +148,8 @@ function Settings({ workspace, onChange }: { workspace: Workspace; onChange: (w:
       <LetterboxdUsers workspace={workspace} onChange={() => setUsersVersion((v) => v + 1)} />
 
       <Actions workspace={workspace} usersVersion={usersVersion} />
+
+      <Channels workspace={workspace} usersVersion={usersVersion} />
 
       <section className="panel">
         <div className="title-row">

@@ -12,6 +12,7 @@ from .api import (
     routes_actions,
     routes_admin,
     routes_auth,
+    routes_channels,
     routes_letterboxd_users,
     routes_messages,
     routes_workspaces,
@@ -22,6 +23,7 @@ from .config import Settings, get_settings
 from .db import make_engine, make_sessionmaker, wait_for_db
 from .kinoheld import KinoheldClient
 from .letterboxd import LetterboxdClient
+from .messaging.telegram_handler import make_bot
 
 CSRF_HEADER = "x-mate-csrf"
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
@@ -58,6 +60,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         else None
     )
 
+    # None when no token is configured: Telegram channels then cannot be added or used.
+    app.state.telegram = make_bot(settings.telegram_bot_token)
+    app.state.telegram_username = None  # the bot's name, asked from Telegram on first use
+    app.state.channel_tests = {}  # channel id -> time of its last test message
+
     @app.middleware("http")
     async def csrf_guard(request: Request, call_next):
         # Cross-site forms can't set custom headers (and we serve no CORS), so requiring one on
@@ -89,6 +96,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(routes_workspaces.router)
     app.include_router(routes_letterboxd_users.router)
     app.include_router(routes_actions.router)
+    app.include_router(routes_channels.router)
     app.include_router(routes_messages.router)
     _mount_frontend(app, settings.static_dir)
     return app

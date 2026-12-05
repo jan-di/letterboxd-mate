@@ -178,7 +178,7 @@ export interface NextUnwatched {
     sort?: ListSort; // dynamic lists
     limit?: number; // dynamic lists
   };
-  film?: { id: string; name: string; year?: number; poster_url?: string; url: string };
+  film?: ActivityMessage["film"]; // as in activity messages; older messages lack directors
   rank?: number;
 }
 
@@ -205,8 +205,46 @@ export interface ActivityMessage {
   liked: boolean;
   rewatch: boolean;
   tags: string[];
-  review?: { text: string; spoilers: boolean };
+  review?: { text: string; html?: string; spoilers: boolean }; // html: with safe formatting; older messages lack it
   ranks: { source: NextUnwatched["source"]; rank: number }[];
+}
+
+export interface Channel {
+  id: string;
+  type: "telegram";
+  title: string; // Telegram: the group's title or the person's name
+  chat_type: string | null; // Telegram: private, group or supergroup
+  last_attempt_at: string | null; // the latest attempt to send something; null: none yet
+  last_ok: boolean | null;
+  last_error: string | null;
+  enabled: boolean;
+  letterboxd_users: LetterboxdUser[] | null; // null: all users of the workspace
+}
+
+export interface ChannelChanges {
+  enabled?: boolean;
+  letterboxd_user_ids?: string[] | null; // null: all users of the workspace
+}
+
+export interface Channels {
+  telegram_configured: boolean; // false: no bot token, Telegram channels cannot be added
+  items: Channel[];
+}
+
+export interface TelegramPairing {
+  id: string;
+  chat: "private" | "group";
+  bot_username: string; // without "@"
+  url: string; // opens Telegram
+  command: string; // what to send manually
+  expires_at: string;
+}
+
+export interface PairingStatus {
+  status: "waiting" | "done" | "expired";
+  error: string | null; // why the chat could not be connected yet
+  channel: Channel | null;
+  expires_at: string;
 }
 
 export interface FeedMessage {
@@ -342,6 +380,17 @@ export const api = {
       "GET",
       `/api/admin/cache/${kind}?q=${encodeURIComponent(q)}&limit=${limit}&offset=${offset}`,
     ),
+  channels: (id: string) => request<Channels>("GET", `/api/workspaces/${id}/channels`),
+  createTelegramPairing: (id: string, chat: "private" | "group") =>
+    request<TelegramPairing>("POST", `/api/workspaces/${id}/channels/telegram/pairings`, { chat }),
+  telegramPairing: (id: string, pairingId: string) =>
+    request<PairingStatus>("GET", `/api/workspaces/${id}/channels/telegram/pairings/${pairingId}`),
+  testChannel: (id: string, channelId: string) =>
+    request<void>("POST", `/api/workspaces/${id}/channels/${channelId}/test`),
+  updateChannel: (id: string, channelId: string, changes: ChannelChanges) =>
+    request<Channel>("PATCH", `/api/workspaces/${id}/channels/${channelId}`, changes),
+  deleteChannel: (id: string, channelId: string) =>
+    request<void>("DELETE", `/api/workspaces/${id}/channels/${channelId}`),
   feed: (workspaceId: string, limit: number, before?: string | null) =>
     request<Feed>(
       "GET",

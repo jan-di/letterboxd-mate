@@ -117,8 +117,9 @@ Needed by the [Activity](actions.md#activity) action.
   The client collects pages until it reaches an item older than a given time.
 - `GET /film/{id}/statistics` returns `rating` (average), `counts` (`watches`, `likes`,
   `reviews`) and `ratingsHistogram` (a count per half star, ascending).
-- Review texts contain simple HTML; the client returns them as plain text (paragraph and line
-  breaks become line breaks, other tags are removed, entities decoded).
+- Review texts contain simple HTML; the client returns them twice: as plain text (paragraph and
+  line breaks become line breaks, tags removed, entities decoded) and as safe markup (only
+  formatting tags and http(s) links kept, see [channels.md](channels.md#message-types)).
 
 ## Open questions
 

@@ -532,7 +532,7 @@ function ActionBlock({
 }
 
 /** Basic control of every action: all Letterboxd users of the workspace, or only some of them. */
-function UsersMode({
+export function UsersMode({
   users,
   value,
   disabled,
@@ -562,7 +562,7 @@ function UsersMode({
 }
 
 /** The users an action is restricted to; at least one must stay selected. */
-function UsersList({
+export function UsersList({
   users,
   value,
   disabled,

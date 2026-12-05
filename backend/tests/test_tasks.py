@@ -68,6 +68,8 @@ async def test_future_tasks_wait(worker, db, seen):
     assert await worker.run_next() is False
     due_in = await svc.next_due_in(db)
     assert 3500 < due_in <= 3600
+    assert isinstance(due_in, float)  # not a Decimal: the worker adds it to floats
+    assert await worker._idle_timeout() <= 60
 
 
 async def test_failure_retries_with_backoff_then_fails(worker, db, seen):

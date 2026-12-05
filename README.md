@@ -76,7 +76,7 @@ All via `MATE_*` environment variables (a `backend/.env` file is read in develop
 | `MATE_STATIC_DIR` | unset | Built frontend; set to `/app/static` in the image |
 | `MATE_LETTERBOXD_CLIENT_ID`, `MATE_LETTERBOXD_CLIENT_SECRET` | unset | Letterboxd API credentials (client credentials flow); without them, adding Letterboxd users is unavailable |
 | `MATE_KINOHELD_URL` | `https://next-live.kinoheld.de/graphql` | Kinoheld GraphQL endpoint (no credentials needed) |
-| `MATE_TELEGRAM_BOT_TOKEN` | unset | Used in later steps |
+| `MATE_TELEGRAM_BOT_TOKEN` | unset | The app's one Telegram bot (from @BotFather), used by the API and the worker. Without it Telegram channels cannot be added. Only the worker polls its updates, and only while a channel is being connected; do not run another process that polls the same bot |
 
 ## Deployment
 

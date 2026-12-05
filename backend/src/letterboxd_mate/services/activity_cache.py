@@ -53,6 +53,7 @@ class ActivityData(BaseModel):
     rewatch: bool = False
     tags: list[str] = []
     review_text: str | None = None
+    review_html: str | None = None  # with formatting; absent in items cached before it existed
     review_spoilers: bool = False
 
 
@@ -84,6 +85,7 @@ def normalize(item: ActivityItem) -> tuple[str, ActivityData] | None:
         data.tags = [t.display_tag for t in log.tags]
         if log.review:
             data.review_text = log.review.text
+            data.review_html = log.review.html
             data.review_spoilers = log.review.contains_spoilers
     return kind, data
 

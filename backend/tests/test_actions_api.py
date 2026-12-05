@@ -1,4 +1,5 @@
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 
 import pytest
 from sqlalchemy import select
@@ -102,7 +103,13 @@ async def test_action_lifecycle(app, db, fake):
     assert (await alice.delete(base(ws, f"/actions/{a['id']}"))).status_code == 404
 
 
+async def _done():
+    return None
+
+
 async def test_identifying_setting_is_required_and_fixed(app, db, fake):
+    # Only has to exist: the requests fail before using it.
+    app.state.letterboxd = SimpleNamespace(aclose=lambda: _done())
     alice = await login(app, db, "alice")
     ws = await make_workspace(alice)
     post = lambda body: alice.post(base(ws, "/actions"), json=body)  # noqa: E731

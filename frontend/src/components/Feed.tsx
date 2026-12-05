@@ -4,6 +4,7 @@ import { useI18n } from "../i18n";
 import { FilmStrip, Frame } from "./FilmStrip";
 import { Eye, Heart, Repeat, ReviewText } from "./icons";
 import { Poster } from "./Poster";
+import { SafeHtml } from "./SafeHtml";
 import { RelativeTime } from "./RelativeTime";
 
 function UserChip({ user }: { user: NextUnwatched["user"] }) {
@@ -41,18 +42,10 @@ function NextUnwatchedBody({ data, when }: { data: NextUnwatched; when: string }
           <RelativeTime iso={when} />
         </span>
       </div>
-      {film && (
-        <div className="feed-film">
-          <Poster url={film.poster_url} film={film.name} />
-          <div className="feed-text">
-            <p className="feed-title">
-              <span className="rank">#{rank}</span>{" "}
-              <a href={film.url} target="_blank" rel="noreferrer">
-                {film.name}
-              </a>
-              {film.year ? <span className="muted"> ({film.year})</span> : null}
-            </p>
-          </div>
+      {film && <FilmBlock film={film} rank={rank} />}
+      {film && hasStats(film) && (
+        <div className="act-data">
+          <FilmStats film={film} />
         </div>
       )}
     </>
@@ -75,13 +68,108 @@ function SourceName({ source }: { source: NextUnwatched["source"] }) {
   );
 }
 
-/** One `activity` message: what a Letterboxd user did, with film statistics and list ranks. */
-function ActivityBody({ data }: { data: ActivityMessage }) {
+type Film = ActivityMessage["film"];
+
+/** The standard film block of the feed: poster, title (linked, with year) and first director. */
+function FilmBlock({ film, rank }: { film: Film; rank?: number }) {
+  const directors = film.directors ?? []; // (messages stored before directors were added)
+  return (
+    <div className="feed-film">
+      <Poster url={film.poster_url} film={film.name} />
+      <div className="feed-text">
+        <p className="feed-title">
+          {rank !== undefined && (
+            <>
+              <span className="rank">#{rank}</span>{" "}
+            </>
+          )}
+          <a href={film.url} target="_blank" rel="noreferrer">
+            {film.name}
+          </a>
+          {film.year ? <span className="muted"> ({film.year})</span> : null}
+        </p>
+        {directors.length > 0 && (
+          <p className="muted">
+            {directors[0]}
+            {directors.length > 1 ? ` +${directors.length - 1}` : ""}
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+const hasStats = (film: Film) => film.rating !== undefined || film.watches !== undefined;
+
+/** The film's statistics: ratings histogram with the average, and the counts. Nothing if unknown. */
+function FilmStats({ film }: { film: Film }) {
   const { t, formatNumber } = useI18n();
-  const { film, user } = data;
-  const rating = data.rating !== undefined ? stars(data.rating) : "";
   const compact = (n: number) => formatNumber(n, { notation: "compact", maximumFractionDigits: 1 });
   const max = Math.max(1, ...(film.histogram ?? []));
+  return (
+    <>
+      {(film.rating !== undefined || film.watches !== undefined) && (
+        <div className="film-stats">
+          {(film.rating !== undefined || (film.histogram && film.histogram.length > 0)) && (
+            <span className="rating-block">
+              {film.histogram && film.histogram.length > 0 && (
+                <span className="histogram" aria-hidden="true">
+                  {film.histogram.map((c, i) => (
+                    <span key={i} style={{ height: `${Math.max(4, (c / max) * 100)}%` }} />
+                  ))}
+                </span>
+              )}
+              {film.rating !== undefined && (
+                <span className="average">{t("feed.average", { rating: film.rating.toFixed(1) })}</span>
+              )}
+            </span>
+          )}
+          {film.watches !== undefined && (
+            <span
+              className="counts muted"
+              title={t("feed.stats", {
+                watches: formatNumber(film.watches),
+                likes: formatNumber(film.likes ?? 0),
+                reviews: formatNumber(film.reviews ?? 0),
+              })}
+            >
+              <span>
+                <Eye size={16} /> {compact(film.watches)}
+              </span>
+              <span>
+                <Heart size={16} /> {compact(film.likes ?? 0)}
+              </span>
+              <span>
+                <ReviewText size={16} /> {compact(film.reviews ?? 0)}
+              </span>
+            </span>
+          )}
+        </div>
+      )}
+    </>
+  );
+}
+
+/** A review: with its formatting if the message has it (older ones only have the plain text). */
+function ReviewBody({
+  review,
+  inline,
+}: {
+  review: NonNullable<ActivityMessage["review"]>;
+  inline?: boolean; // inside the spoiler box, which has the frame already
+}) {
+  return (
+    <p className={inline ? undefined : "review"}>
+      {review.html !== undefined ? <SafeHtml html={review.html} /> : review.text}
+    </p>
+  );
+}
+
+/** One `activity` message: what a Letterboxd user did, with film statistics and list ranks. */
+function ActivityBody({ data }: { data: ActivityMessage }) {
+  const { t } = useI18n();
+  const { film, user } = data;
+  const rating = data.rating !== undefined ? stars(data.rating) : "";
   // "added to his diary": diary and watchlist name the user's possessive pronoun.
   const subject = data.pronoun?.subject === "he" || data.pronoun?.subject === "she" ? data.pronoun.subject : "they";
   const activityText = () =>
@@ -89,7 +177,7 @@ function ActivityBody({ data }: { data: ActivityMessage }) {
       ? t(`feed.activity.${data.kind}`, { his: t(`feed.his.${subject}.${data.kind}`) })
       : t(`feed.activity.${data.kind}`);
   const hasTake = rating || data.liked || data.rewatch || data.tags.length > 0 || data.review;
-  const hasData = film.watches !== undefined || film.rating !== undefined || data.ranks.length > 0;
+  const hasData = hasStats(film) || data.ranks.length > 0;
   return (
     <>
       <div className="act-who">
@@ -100,23 +188,7 @@ function ActivityBody({ data }: { data: ActivityMessage }) {
           <RelativeTime iso={data.when} />
         </span>
       </div>
-      <div className="feed-film">
-        <Poster url={film.poster_url} film={film.name} />
-        <div className="feed-text">
-          <p className="feed-title">
-            <a href={film.url} target="_blank" rel="noreferrer">
-              {film.name}
-            </a>
-            {film.year ? <span className="muted"> ({film.year})</span> : null}
-          </p>
-          {film.directors.length > 0 && (
-            <p className="muted">
-              {film.directors[0]}
-              {film.directors.length > 1 ? ` +${film.directors.length - 1}` : ""}
-            </p>
-          )}
-        </div>
-      </div>
+      <FilmBlock film={film} />
       {hasTake && (
         <div className="act-take">
           {(rating || data.liked || data.rewatch || data.tags.length > 0) && (
@@ -139,53 +211,16 @@ function ActivityBody({ data }: { data: ActivityMessage }) {
             (data.review.spoilers ? (
               <details className="review">
                 <summary>{t("feed.spoilerReview")}</summary>
-                <p>{data.review.text}</p>
+                <ReviewBody review={data.review} inline />
               </details>
             ) : (
-              <p className="review">{data.review.text}</p>
+              <ReviewBody review={data.review} />
             ))}
         </div>
       )}
       {hasData && (
         <div className="act-data">
-          {(film.rating !== undefined || film.watches !== undefined) && (
-            <div className="film-stats">
-              {(film.rating !== undefined || (film.histogram && film.histogram.length > 0)) && (
-                <span className="rating-block">
-                  {film.histogram && film.histogram.length > 0 && (
-                    <span className="histogram" aria-hidden="true">
-                      {film.histogram.map((c, i) => (
-                        <span key={i} style={{ height: `${Math.max(4, (c / max) * 100)}%` }} />
-                      ))}
-                    </span>
-                  )}
-                  {film.rating !== undefined && (
-                    <span className="average">{t("feed.average", { rating: film.rating.toFixed(1) })}</span>
-                  )}
-                </span>
-              )}
-              {film.watches !== undefined && (
-                <span
-                  className="counts muted"
-                  title={t("feed.stats", {
-                    watches: formatNumber(film.watches),
-                    likes: formatNumber(film.likes ?? 0),
-                    reviews: formatNumber(film.reviews ?? 0),
-                  })}
-                >
-                  <span>
-                    <Eye size={16} /> {compact(film.watches)}
-                  </span>
-                  <span>
-                    <Heart size={16} /> {compact(film.likes ?? 0)}
-                  </span>
-                  <span>
-                    <ReviewText size={16} /> {compact(film.reviews ?? 0)}
-                  </span>
-                </span>
-              )}
-            </div>
-          )}
+          <FilmStats film={film} />
           {data.ranks.length > 0 && (
             <p className="chips">
               {data.ranks.map((r, i) => (

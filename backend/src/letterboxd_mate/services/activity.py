@@ -96,7 +96,9 @@ async def _message(
         liked=data.liked,
         rewatch=data.rewatch,
         tags=data.tags,
-        review=ReviewRef(text=data.review_text, spoilers=data.review_spoilers)
+        review=ReviewRef(
+            text=data.review_text, html=data.review_html, spoilers=data.review_spoilers
+        )
         if data.review_text
         else None,
         ranks=await ranks.ranks_of(data.film.id) if kind in RANKED_KINDS else [],

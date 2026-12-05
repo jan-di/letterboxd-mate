@@ -14,6 +14,8 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from telegram import Bot
+from telegram.error import TelegramError
 
 from . import migrate
 from .config import Settings
@@ -21,8 +23,11 @@ from .db import make_engine, make_sessionmaker, wait_for_db
 from .kinoheld import KinoheldClient
 from .letterboxd import LetterboxdClient
 from .messaging import channels
+from .messaging.telegram_handler import QUEUE as TELEGRAM_QUEUE
+from .messaging.telegram_handler import make_bot
 from .models import Message, Task
 from .services import activity, activity_cache, tracking
+from .services import channels as channels_svc
 from .services import messages as messages_svc
 from .services import tasks as svc
 
@@ -32,6 +37,7 @@ LOCK_KEY = 0x6D617465  # "mate": the advisory lock held by the one running worke
 SCHEDULER_INTERVAL = 15.0
 MAX_SLEEP = 60.0
 SCHEMA_WAIT = 60.0
+PAIRING_IDLE = 60.0  # seconds to wait when there is no bot
 
 
 @dataclass
@@ -41,6 +47,7 @@ class WorkerContext:
     settings: Settings
     kinoheld: KinoheldClient
     letterboxd: LetterboxdClient | None
+    telegram: Bot | None = None  # the application's one bot, if a token is configured
 
 
 Handler = Callable[[AsyncSession, Task, WorkerContext], Awaitable[None]]
@@ -68,7 +75,10 @@ class QueueConfig:
 
 
 # Queues with special behaviour; any other queue name behaves like an unthrottled queue.
-QUEUES: dict[str, QueueConfig] = {}
+QUEUES: dict[str, QueueConfig] = {
+    # Telegram: 1 message/s per private chat, 20/min per group (docs/spec/worker.md).
+    TELEGRAM_QUEUE: QueueConfig(min_interval=timedelta(seconds=3)),
+}
 
 
 @dataclass(frozen=True)
@@ -173,6 +183,7 @@ class Worker:
         self.started_at = datetime.now(UTC)
         self.current_task: str | None = None  # type of the running task, for the heartbeat
         self._lock_conn = None  # raw asyncpg connection holding the advisory lock
+        self._bot_username: str | None = None  # asked from Telegram on first use
         self.engine = make_engine(self.settings.database_url)
         self.sessionmaker: async_sessionmaker[AsyncSession] = make_sessionmaker(self.engine)
         cfg = self.settings
@@ -184,6 +195,7 @@ class Worker:
             )
             if cfg.letterboxd_client_id and cfg.letterboxd_client_secret
             else None,
+            make_bot(cfg.telegram_bot_token),
         )
 
     # --- lifecycle -----------------------------------------------------------------------
@@ -202,6 +214,7 @@ class Worker:
                 async with asyncio.TaskGroup() as tg:
                     tg.create_task(self._scheduler_loop())
                     tg.create_task(self._executor_loop())
+                    tg.create_task(self._pairing_loop())
                 log.info("Worker stopped")
         finally:
             await self.aclose()
@@ -286,6 +299,68 @@ class Worker:
                 )
             await db.commit()
 
+    # --- Telegram pairing ----------------------------------------------------------------
+
+    async def _pairing_loop(self) -> None:
+        """Listen to the bot: it answers /start and completes pairings with /pair
+        (docs/spec/worker.md#telegram-bot). The one consumer of the bot's updates."""
+        bot = self.ctx.telegram
+        offset: int | None = None
+        while not self.stop.is_set():
+            wait = 0.0
+            try:
+                if bot is None:
+                    wait = PAIRING_IDLE
+                else:
+                    offset = await self.pair_once(bot, offset)
+            except Exception:
+                log.exception("Telegram bot failed")
+                wait = 5.0
+            if wait:
+                try:
+                    await asyncio.wait_for(self.stop.wait(), wait)
+                except TimeoutError:
+                    pass
+
+    async def pair_once(
+        self, bot: Bot, offset: int | None, *, poll_timeout: int = 10
+    ) -> int | None:
+        """Fetch the bot's updates once (long poll) and handle them. Returns the next offset."""
+        if self._bot_username is None:
+            self._bot_username = (await bot.get_me()).username
+        # The long poll must not hold up a shutdown: stop it as soon as the worker is stopped.
+        fetch = asyncio.create_task(
+            bot.get_updates(
+                offset=offset,
+                timeout=poll_timeout,
+                read_timeout=poll_timeout + 10,
+                allowed_updates=["message"],
+            )
+        )
+        stopped = asyncio.create_task(self.stop.wait())
+        await asyncio.wait({fetch, stopped}, return_when=asyncio.FIRST_COMPLETED)
+        stopped.cancel()
+        if not fetch.done():
+            fetch.cancel()
+            return offset
+        try:
+            updates = fetch.result()
+        except TelegramError:
+            log.exception("Fetching Telegram updates failed")
+            await asyncio.sleep(5)
+            return offset
+        for update in updates:
+            try:
+                async with self.sessionmaker() as db:
+                    await channels_svc.handle_update(
+                        db, update, channels.HANDLERS["telegram"], self.ctx, self._bot_username
+                    )
+                    await db.commit()
+            except Exception:  # one bad update must not block the ones after it
+                log.exception("Handling Telegram update %s failed", update.update_id)
+            offset = update.update_id + 1
+        return offset
+
     # --- executor ------------------------------------------------------------------------
 
     async def _executor_loop(self) -> None:
@@ -299,7 +374,12 @@ class Worker:
                 ran = False
                 await self._sleep(5)
             if not ran:
-                await self._sleep(await self._idle_timeout())
+                try:
+                    timeout = await self._idle_timeout()
+                except Exception:
+                    log.exception("Executor failed")
+                    timeout = 5
+                await self._sleep(timeout)
 
     def _cooling_ids(self) -> set[str]:
         now = time.monotonic()

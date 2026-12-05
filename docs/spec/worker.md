@@ -63,8 +63,10 @@ a pending task, the end of a throttle window, or 60 s. `NOTIFY` is only a hint t
   started, no other task with the same key of that queue is claimed before the interval has passed.
   Other keys and queues are not delayed. Throttle state is kept in memory; after a worker restart
   at most one extra interval is waited.
-- Only the queue `default` exists so far and it is not throttled. The queues for Telegram and mail are
-  added with the channels, with the limits of the respective service.
+- The queue `default` is not throttled. The queue `telegram` allows one delivery per chat
+  (`throttle_key` `telegram:<chat id>`) every **3 s**, which respects Telegram's limits (1 message
+  per second in a private chat, 20 per minute in a group). The queue for mail is added with that
+  channel.
 
 ## Scheduler
 
@@ -94,7 +96,14 @@ and, in the **same transaction**, enqueues one task `channel.deliver` per extern
 Workspace and message, into that channel's queue, with the channel's destination as
 `throttle_key`. The payload holds the message id and the channel, never the message content. A
 failing external channel therefore never blocks or loses the others (see
-[channels.md](channels.md)). There are no external channels yet.
+[channels.md](channels.md)). A delivery to a channel that was removed meanwhile is dropped.
+
+## Telegram bot
+
+If the bot is configured, the worker long-polls its updates (`getUpdates`), answers `/start` and
+completes [pairings](channels.md#pairing-adding-a-channel) with `/pair`. It is the only consumer
+of the bot's updates (there is exactly one worker; do not poll the same bot elsewhere). A stop
+request ends the long poll at once.
 
 ## Heartbeat
 

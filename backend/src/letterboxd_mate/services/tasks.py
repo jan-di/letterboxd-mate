@@ -180,11 +180,12 @@ async def next_due_in(db: AsyncSession) -> float | None:
 
     Computed by the database so that clock differences between hosts do not matter.
     """
-    return await db.scalar(
+    seconds = await db.scalar(
         select(func.extract("epoch", func.min(Task.run_at) - func.now())).where(
             Task.status == "pending"
         )
     )
+    return None if seconds is None else float(seconds)  # (the driver returns a Decimal)
 
 
 async def purge(db: AsyncSession, older_than: timedelta) -> int:

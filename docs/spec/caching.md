@@ -34,7 +34,7 @@ need hot data.
     added to an action (always fetched fresh at that moment); searching does not cache.
   - Letterboxd list (display snapshot: name, owner, number of films): **1 day**. Stored when a
     list is selected for an action (always fetched fresh at that moment); searching does not cache.
-  - Letterboxd film details (name, release year, poster URL): **30 days**. Stored when a film
+  - Letterboxd film details (name, release year, poster URL, directors): **30 days**. Stored when a film
     is first needed for a message.
   - Letterboxd list (snapshot): additionally carries the list's **version**, which changes when
     the list changes; see rankings.

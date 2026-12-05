@@ -8,7 +8,7 @@ Rules for every external service the application talks to.
 | --- | --- | --- |
 | [Letterboxd API](letterboxd-api.md) | Film, member, list, watchlist and diary data | Own client (no maintained Python client exists) |
 | [Kinoheld API](kinoheld-api.md) | Cinema program | Own client (no maintained Python client exists) |
-| Telegram | Channel delivery (see [channels.md](channels.md)) | Existing, well-known third-party library |
+| Telegram | Channel delivery and pairing (see [channels.md](channels.md#telegram)) | `python-telegram-bot` (only its `Bot` API class) |
 
 ## Own API clients
 

@@ -8,15 +8,16 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..letterboxd import LetterboxdClient, NotFound
-from ..messaging.types import FilmRef, NextUnwatched, SourceRef, UserRef
+from ..messaging.types import ActivityFilm, NextUnwatched, SourceRef, UserRef
 from ..models import (
     Action,
     ActionLetterboxdUser,
     ActionUserState,
+    LetterboxdFilm,
     LetterboxdUser,
     WorkspaceLetterboxdUser,
 )
-from . import letterboxd_films, messages, rankings
+from . import film_stats, letterboxd_films, messages, rankings
 from .actions import DEFAULT_LIMIT, DEFAULT_SORT, TRACK_DYNAMIC_LIST, TRACK_LIST
 
 log = logging.getLogger(__name__)
@@ -63,6 +64,26 @@ async def active_users(db: AsyncSession, action: Action) -> list[LetterboxdUser]
         .order_by(LetterboxdUser.username, LetterboxdUser.id)
     )
     return list(await db.scalars(stmt))
+
+
+async def film_block(
+    db: AsyncSession, client: LetterboxdClient, film: LetterboxdFilm
+) -> ActivityFilm:
+    """The film as messages show it: details, directors and (if available) statistics."""
+    stats = await film_stats.get_stats(db, client, film.id)
+    return ActivityFilm(
+        id=film.id,
+        name=film.name,
+        year=film.release_year,
+        poster_url=film.poster_url,
+        url=f"https://boxd.it/{film.id}",
+        directors=film.directors or [],
+        rating=stats.rating if stats else None,
+        watches=stats.watches if stats else None,
+        likes=stats.likes if stats else None,
+        reviews=stats.reviews if stats else None,
+        histogram=list(stats.histogram) if stats else None,
+    )
 
 
 async def source_ref(
@@ -145,15 +166,7 @@ async def run(db: AsyncSession, client: LetterboxdClient, action_id: uuid.UUID) 
                             avatar_url=user.avatar_url,
                         ),
                         source=ref,
-                        film=FilmRef(
-                            id=film.id,
-                            name=film.name,
-                            year=film.release_year,
-                            poster_url=film.poster_url,
-                            url=f"https://boxd.it/{film.id}",
-                        )
-                        if film
-                        else None,
+                        film=await film_block(db, client, film) if film else None,
                         rank=rank,
                     ),
                 )
