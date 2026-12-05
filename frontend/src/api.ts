@@ -25,6 +25,41 @@ export interface LetterboxdUser {
   avatar_url: string | null;
 }
 
+export interface Cinema {
+  id: string; // Kinoheld id
+  name: string;
+  street: string;
+  postcode: string;
+  city: string;
+  image_url: string | null; // small square picture, if the cinema has one
+  distance_km: number | null; // only in proximity search results
+}
+
+export interface Place {
+  id: string;
+  name: string;
+  latitude: number;
+  longitude: number;
+}
+
+export type ActionType = "cinema_program";
+export type CompareWith = "watchlist";
+
+export interface Action {
+  id: string;
+  type: ActionType;
+  name: string;
+  enabled: boolean;
+  compare_with: CompareWith[];
+  cinemas: Cinema[];
+}
+
+export interface CinemaSearch {
+  q?: string;
+  place?: { latitude: number; longitude: number };
+  radiusKm?: number;
+}
+
 export interface CacheKind {
   kind: string;
   label: string;
@@ -33,6 +68,12 @@ export interface CacheKind {
 }
 
 export interface CachedLetterboxdUser extends LetterboxdUser {
+  fetched_at: string;
+  stale: boolean;
+  workspace_count: number;
+}
+
+export interface CachedCinema extends Omit<Cinema, "distance_km"> {
   fetched_at: string;
   stale: boolean;
   workspace_count: number;
@@ -106,10 +147,38 @@ export const api = {
   removeLetterboxdUser: (id: string, letterboxdId: string) =>
     request<void>("DELETE", `/api/workspaces/${id}/letterboxd-users/${letterboxdId}`),
 
+  actions: (id: string) => request<Action[]>("GET", `/api/workspaces/${id}/actions`),
+  createAction: (id: string, type: ActionType, name: string) =>
+    request<Action>("POST", `/api/workspaces/${id}/actions`, { type, name }),
+  updateAction: (
+    id: string,
+    actionId: string,
+    changes: { name?: string; enabled?: boolean; compare_with?: CompareWith[]; cinema_ids?: string[] },
+  ) => request<Action>("PATCH", `/api/workspaces/${id}/actions/${actionId}`, changes),
+  deleteAction: (id: string, actionId: string) =>
+    request<void>("DELETE", `/api/workspaces/${id}/actions/${actionId}`),
+  searchCinemas: (id: string, s: CinemaSearch) => {
+    const params = new URLSearchParams();
+    if (s.q) params.set("q", s.q);
+    if (s.place) {
+      params.set("latitude", String(s.place.latitude));
+      params.set("longitude", String(s.place.longitude));
+      params.set("radius_km", String(s.radiusKm ?? 15));
+    }
+    return request<Cinema[]>("GET", `/api/workspaces/${id}/cinemas/search?${params}`);
+  },
+  searchPlaces: (id: string, q: string) =>
+    request<Place[]>("GET", `/api/workspaces/${id}/cinemas/places?q=${encodeURIComponent(q)}`),
+
   adminCacheKinds: () => request<CacheKind[]>("GET", "/api/admin/cache"),
   adminCachedLetterboxdUsers: (q: string, limit: number, offset: number) =>
     request<{ total: number; items: CachedLetterboxdUser[] }>(
       "GET",
       `/api/admin/cache/letterboxd-users?q=${encodeURIComponent(q)}&limit=${limit}&offset=${offset}`,
+    ),
+  adminCachedCinemas: (q: string, limit: number, offset: number) =>
+    request<{ total: number; items: CachedCinema[] }>(
+      "GET",
+      `/api/admin/cache/kinoheld-cinemas?q=${encodeURIComponent(q)}&limit=${limit}&offset=${offset}`,
     ),
 };

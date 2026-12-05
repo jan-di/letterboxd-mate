@@ -29,7 +29,7 @@ shows the username.
 | Login / Register | `/login`, `/register` | anonymous | As today (registration via invite link only) |
 | Dashboard | `/` | app user | The Workspaces of the user, each with a preview of its feed; create a Workspace |
 | Workspace | `/workspaces/:id` | member | The Workspace's feed (the [app feed](channels.md#app-feed)) |
-| Workspace settings | `/workspaces/:id/settings` | member (Viewer: read-only) | Name, members, Letterboxd users, actions |
+| Workspace settings | `/workspaces/:id/settings` | member (Viewer: read-only) | Name, Letterboxd users, actions, members |
 | Admin area | `/admin` | admin | See [Admin area](#admin-area) |
 
 ### Dashboard
@@ -43,10 +43,29 @@ shows the username.
 ### Workspace and settings
 
 - The Workspace screen shows the feed. A link/button leads to the settings.
-- Settings consist of sections: general (rename, delete: Manager only), members, Letterboxd users
-  (with the add assistant, see [letterboxd-users.md](letterboxd-users.md)), and **actions**.
+- Settings consist of sections, in this order: general (rename), Letterboxd users (with the add
+  assistant, see [letterboxd-users.md](letterboxd-users.md)), **actions**, members, and last the
+  danger zone (delete Workspace: Manager only).
 - Viewers see the same sections without any controls that change something.
 - Destructive operations (delete Workspace, remove member) ask for confirmation.
+
+### Editing and unsaved changes
+
+Settings are edited as a **draft** and saved together, instead of every field having its own
+save button.
+
+- Editable fields (Workspace name, member roles, and everything inside an action block: name,
+  enabled, compare with, cinemas) change only the draft. The page is then **dirty**.
+- While dirty, a bar sticks to the bottom of the screen with two buttons: **Save changes**
+  (persists all drafts of the page) and **Reset changes** (throws them all away). A dirty action
+  block is marked "Unsaved" in its header.
+- If saving partly fails, what was saved is clean again, the rest stays dirty, and the bar shows
+  the error.
+- **Leaving with unsaved changes asks first**: closing or reloading the tab uses the browser's own
+  prompt, and navigating inside the app (links, back button, logging out) asks for confirmation.
+- Discrete operations stay **immediate** because they have their own dialog or confirmation: adding
+  or removing a member, adding or removing a Letterboxd user, adding or deleting an action, and
+  deleting the Workspace.
 
 ### Actions as building blocks
 
@@ -57,6 +76,12 @@ shows the username.
   toggle, Letterboxd user restriction and type-specific configuration.
 - Managers can add an action (choose from the predefined types), reorder is not required, remove an
   action. Viewers can expand blocks but not change anything.
+- **Cinema selector** (type `cinema_program`, see [actions.md](actions.md)): inside the block the
+  chosen cinemas are listed with a remove button; "Add cinemas" opens a modal with a single search
+  field and a "use my location" button. Results are two groups (name matches, then nearby), added
+  with one tap each; the modal stays open so several can be added.
+- **Compare with** (type `cinema_program`): a checkbox section in the block, one checkbox per
+  option; the last selected one cannot be unchecked.
 
 ### Admin area
 

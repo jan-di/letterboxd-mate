@@ -6,6 +6,7 @@ from fastapi import Cookie, Depends, HTTPException, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..config import Settings
+from ..kinoheld import KinoheldClient
 from ..letterboxd import LetterboxdClient
 from ..models import User, Workspace
 from ..services import auth, workspaces
@@ -84,3 +85,10 @@ def letterboxd_client(request: Request) -> LetterboxdClient:
 
 
 Letterboxd = Annotated[LetterboxdClient, Depends(letterboxd_client)]
+
+
+def kinoheld_client(request: Request) -> KinoheldClient:
+    return request.app.state.kinoheld
+
+
+Kinoheld = Annotated[KinoheldClient, Depends(kinoheld_client)]

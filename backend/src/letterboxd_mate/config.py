@@ -27,7 +27,9 @@ class Settings(BaseSettings):
     telegram_bot_token: SecretStr | None = None
     letterboxd_client_id: str | None = None
     letterboxd_client_secret: SecretStr | None = None
-    kinoheld_api_key: SecretStr | None = None
+
+    # Kinoheld needs no credentials (docs/spec/kinoheld-api.md); only the endpoint is configurable.
+    kinoheld_url: str = "https://next-live.kinoheld.de/graphql"
 
     @field_validator("database_url")
     @classmethod

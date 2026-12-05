@@ -47,7 +47,7 @@ async def _clean_db():
         await conn.execute(
             text(
                 "TRUNCATE users, sessions, invites, workspaces, workspace_members,"
-                " letterboxd_users CASCADE"
+                " letterboxd_users, kinoheld_cinemas CASCADE"
             )
         )
     await engine.dispose()

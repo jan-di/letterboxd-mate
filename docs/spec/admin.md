@@ -27,3 +27,4 @@ Kinds so far:
 | Kind | Content | Search by |
 | --- | --- | --- |
 | `letterboxd-users` | Letterboxd member profile snapshots | username, display name, Letterboxd id |
+| `kinoheld-cinemas` | Kinoheld cinema (venue) snapshots | name, city, Kinoheld id |

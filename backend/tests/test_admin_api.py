@@ -53,7 +53,13 @@ async def test_cache_kinds(app, db):
             "label": "Letterboxd member profiles",
             "count": 2,
             "ttl_seconds": 7 * 86400,
-        }
+        },
+        {
+            "kind": "kinoheld-cinemas",
+            "label": "Kinoheld cinemas",
+            "count": 0,
+            "ttl_seconds": 30 * 86400,
+        },
     ]
 
 

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { api, ApiError, type LetterboxdUser, type Workspace } from "../api";
 import { Plus } from "../components/icons";
+import { useBackdropClose } from "../components/useBackdropClose";
 import { useI18n } from "../i18n";
 
 function Avatar({ user }: { user: LetterboxdUser }) {
@@ -102,6 +103,7 @@ function AddAssistant({
   const { t } = useI18n();
   const dialog = useRef<HTMLDialogElement>(null);
   const close = () => dialog.current?.close(); // fires onClose, which hands control back
+  const backdrop = useBackdropClose(dialog, close);
   useEffect(() => {
     dialog.current?.showModal();
   }, []);
@@ -169,7 +171,7 @@ function AddAssistant({
       ref={dialog}
       className="modal"
       onClose={onDone}
-      onClick={(e) => e.target === dialog.current && close()} // backdrop click
+      {...backdrop}
     >
       <div className="title-row">
         <h1 className="disp">{t("lb.assistantTitle")}</h1>

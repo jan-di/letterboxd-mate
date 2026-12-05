@@ -4,7 +4,14 @@ import "@fontsource/dm-sans/latin-500.css";
 import "@fontsource/dm-sans/latin-700.css";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import {
+  createBrowserRouter,
+  createRoutesFromElements,
+  Navigate,
+  Outlet,
+  Route,
+  RouterProvider,
+} from "react-router-dom";
 import { AuthProvider, useAuth } from "./auth";
 import { AdminLayout, AppLayout } from "./components/Layout";
 import { I18nProvider, useI18n } from "./i18n";
@@ -25,39 +32,48 @@ function RequireAuth({ children, admin }: { children: React.ReactNode; admin?: b
   return admin && !user.is_admin ? <Navigate to="/" replace /> : children;
 }
 
+// A data router (not <BrowserRouter>) so that pages can block navigation with unsaved changes.
+const router = createBrowserRouter(
+  createRoutesFromElements(
+    <Route
+      element={
+        <I18nProvider>
+          <AuthProvider>
+            <Outlet />
+          </AuthProvider>
+        </I18nProvider>
+      }
+    >
+      <Route path="/login" element={<Login />} />
+      <Route path="/register" element={<Register />} />
+      <Route
+        element={
+          <RequireAuth>
+            <AppLayout />
+          </RequireAuth>
+        }
+      >
+        <Route path="/" element={<Home />} />
+        <Route path="/workspaces/:id" element={<WorkspacePage />} />
+        <Route path="/workspaces/:id/settings" element={<WorkspaceSettings />} />
+      </Route>
+      <Route
+        path="/admin"
+        element={
+          <RequireAuth admin>
+            <AdminLayout />
+          </RequireAuth>
+        }
+      >
+        <Route index element={<Admin />} />
+      </Route>
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Route>,
+  ),
+);
+
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <BrowserRouter>
-      <I18nProvider>
-        <AuthProvider>
-          <Routes>
-            <Route path="/login" element={<Login />} />
-            <Route path="/register" element={<Register />} />
-            <Route
-              element={
-                <RequireAuth>
-                  <AppLayout />
-                </RequireAuth>
-              }
-            >
-              <Route path="/" element={<Home />} />
-              <Route path="/workspaces/:id" element={<WorkspacePage />} />
-              <Route path="/workspaces/:id/settings" element={<WorkspaceSettings />} />
-            </Route>
-            <Route
-              path="/admin"
-              element={
-                <RequireAuth admin>
-                  <AdminLayout />
-                </RequireAuth>
-              }
-            >
-              <Route index element={<Admin />} />
-            </Route>
-            <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
-        </AuthProvider>
-      </I18nProvider>
-    </BrowserRouter>
+    <RouterProvider router={router} />
   </StrictMode>,
 );

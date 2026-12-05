@@ -111,6 +111,52 @@ class LetterboxdUserAddIn(Request):
     letterboxd_id: str = Field(min_length=1, max_length=32)
 
 
+# --- actions and cinemas ---------------------------------------------------------------
+
+ActionType = Literal["cinema_program"]
+CompareWith = Literal["watchlist"]
+
+
+class CinemaOut(Response):
+    id: str  # the Kinoheld id
+    name: str
+    street: str
+    postcode: str
+    city: str
+    image_url: str | None = None  # small square picture, if the cinema has its own
+    distance_km: float | None = None  # only in proximity search results
+
+
+class PlaceOut(Response):
+    id: str
+    name: str
+    latitude: float
+    longitude: float
+
+
+class ActionOut(Response):
+    id: uuid.UUID
+    type: ActionType
+    name: str
+    enabled: bool
+    compare_with: list[CompareWith]  # at least one
+    cinemas: list[CinemaOut]  # sorted by name
+
+
+class ActionCreateIn(Request):
+    type: ActionType
+    name: str = Field(min_length=1, max_length=200)
+
+
+class ActionUpdateIn(Request):
+    """Fields left out stay unchanged. `cinema_ids` replaces the whole cinema list."""
+
+    name: str | None = Field(default=None, min_length=1, max_length=200)
+    enabled: bool | None = None
+    compare_with: list[CompareWith] | None = Field(default=None, min_length=1)
+    cinema_ids: list[str] | None = Field(default=None, max_length=100)
+
+
 # --- admin -----------------------------------------------------------------------------
 
 
@@ -134,3 +180,20 @@ class CachedLetterboxdUserOut(Response):
 class CachedLetterboxdUsersOut(Response):
     total: int  # matches of the search, across all pages
     items: list[CachedLetterboxdUserOut]
+
+
+class CachedKinoheldCinemaOut(Response):
+    id: str  # the Kinoheld id
+    name: str
+    street: str
+    postcode: str
+    city: str
+    image_url: str | None
+    fetched_at: datetime
+    stale: bool  # older than its TTL
+    workspace_count: int  # number of workspaces using it (never which)
+
+
+class CachedKinoheldCinemasOut(Response):
+    total: int  # matches of the search, across all pages
+    items: list[CachedKinoheldCinemaOut]

@@ -8,6 +8,8 @@ from ..services import admin as service
 from .deps import DB, AdminUser
 from .schemas import (
     ERRORS,
+    CachedKinoheldCinemaOut,
+    CachedKinoheldCinemasOut,
     CachedLetterboxdUserOut,
     CachedLetterboxdUsersOut,
     CacheKindOut,
@@ -66,5 +68,37 @@ async def cached_letterboxd_users(
                 workspace_count=n,
             )
             for u, n in rows
+        ],
+    )
+
+
+@router.get("/cache/kinoheld-cinemas", response_model=CachedKinoheldCinemasOut)
+async def cached_kinoheld_cinemas(
+    admin: AdminUser,
+    db: DB,
+    q: str = Query("", max_length=100),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+):
+    kind = service.get_kind("kinoheld-cinemas")
+    if kind is None:  # pragma: no cover
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Unknown cache kind")
+    total, rows = await service.list_kinoheld_cinemas(db, q=q, limit=limit, offset=offset)
+    now = datetime.now(UTC)
+    return CachedKinoheldCinemasOut(
+        total=total,
+        items=[
+            CachedKinoheldCinemaOut(
+                id=c.id,
+                name=c.name,
+                street=c.street,
+                postcode=c.postcode,
+                city=c.city,
+                image_url=c.image_url,
+                fetched_at=c.fetched_at,
+                stale=now - c.fetched_at >= kind.ttl,
+                workspace_count=n,
+            )
+            for c, n in rows
         ],
     )

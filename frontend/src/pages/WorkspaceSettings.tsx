@@ -2,9 +2,12 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { api, ApiError, type Member, type Role, type Workspace } from "../api";
 import { useAuth } from "../auth";
+import { DirtyProvider, useDirtySection } from "../components/Dirty";
 import { Back, Plus } from "../components/icons";
+import { useBackdropClose } from "../components/useBackdropClose";
 import { useI18n } from "../i18n";
 import { useWorkspace } from "../useWorkspace";
+import Actions from "./Actions";
 import LetterboxdUsers from "./LetterboxdUsers";
 
 /** Workspace settings: general, members, Letterboxd users, actions. Viewers see it read-only. */
@@ -14,7 +17,11 @@ export default function WorkspaceSettings() {
   const { workspace, setWorkspace, error } = useWorkspace(id);
 
   if (!workspace) return error ? <p className="error">{error}</p> : <p className="muted">{t("common.loading")}</p>;
-  return <Settings workspace={workspace} onChange={setWorkspace} />;
+  return (
+    <DirtyProvider>
+      <Settings workspace={workspace} onChange={setWorkspace} />
+    </DirtyProvider>
+  );
 }
 
 function Settings({ workspace, onChange }: { workspace: Workspace; onChange: (w: Workspace) => void }) {
@@ -26,6 +33,7 @@ function Settings({ workspace, onChange }: { workspace: Workspace; onChange: (w:
 
   const [name, setName] = useState(workspace.name);
   const [members, setMembers] = useState<Member[]>([]);
+  const [roleDraft, setRoleDraft] = useState<Record<string, Role>>({}); // user id -> changed role
   const [addingMember, setAddingMember] = useState(false);
   const [error, setError] = useState("");
 
@@ -39,6 +47,14 @@ function Settings({ workspace, onChange }: { workspace: Workspace; onChange: (w:
     loadMembers().catch(fail);
   }, [loadMembers, fail]);
 
+  // Forget role drafts for members who are gone or whose role now equals the draft.
+  useEffect(() => {
+    setRoleDraft((d) => {
+      const kept = Object.entries(d).filter(([uid, role]) => members.some((m) => m.user_id === uid && m.role !== role));
+      return kept.length === Object.keys(d).length ? d : Object.fromEntries(kept);
+    });
+  }, [members]);
+
   // Run a mutation, then refresh. A 404 means we lost access (e.g. removed ourselves).
   async function act(fn: () => Promise<unknown>) {
     setError("");
@@ -51,17 +67,40 @@ function Settings({ workspace, onChange }: { workspace: Workspace; onChange: (w:
     }
   }
 
-  async function rename(e: FormEvent) {
-    e.preventDefault();
-    setError("");
-    try {
+  const renamed = name.trim() !== workspace.name;
+  useDirtySection("general", {
+    dirty: manager && renamed,
+    reset: () => setName(workspace.name),
+    save: async () => {
       const ws = await api.renameWorkspace(id, name);
       onChange(ws);
       setName(ws.name);
-    } catch (err) {
-      fail(err);
-    }
-  }
+    },
+  });
+
+  useDirtySection("members", {
+    dirty: Object.keys(roleDraft).length > 0,
+    reset: () => setRoleDraft({}),
+    save: async () => {
+      const failed: Record<string, Role> = {};
+      let message = "";
+      for (const [uid, role] of Object.entries(roleDraft)) {
+        try {
+          await api.setMemberRole(id, uid, role);
+        } catch (e) {
+          if (e instanceof ApiError && e.status === 404) {
+            navigate("/", { replace: true }); // we lost access (e.g. demoted ourselves out)
+            return;
+          }
+          failed[uid] = role;
+          message ||= e instanceof ApiError ? e.message : t("common.requestFailed");
+        }
+      }
+      setRoleDraft(failed);
+      await loadMembers();
+      if (message) throw new Error(message);
+    },
+  });
 
   async function remove() {
     if (!confirm(t("settings.deleteConfirm", { name: workspace.name }))) return;
@@ -92,20 +131,21 @@ function Settings({ workspace, onChange }: { workspace: Workspace; onChange: (w:
       <section className="panel">
         <h2 className="disp">{t("settings.general")}</h2>
         {manager ? (
-          <form className="inline" onSubmit={rename}>
-            <input
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              maxLength={80}
-              required
-              aria-label={t("settings.name")}
-            />
-            <button disabled={!name.trim() || name.trim() === workspace.name}>{t("settings.rename")}</button>
-          </form>
+          <input
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            maxLength={80}
+            required
+            aria-label={t("settings.name")}
+          />
         ) : (
           <p>{workspace.name}</p>
         )}
       </section>
+
+      <LetterboxdUsers workspace={workspace} />
+
+      <Actions workspace={workspace} />
 
       <section className="panel">
         <div className="title-row">
@@ -126,9 +166,15 @@ function Settings({ workspace, onChange }: { workspace: Workspace; onChange: (w:
               {manager ? (
                 <span className="row">
                   <select
-                    value={m.role}
+                    value={roleDraft[m.user_id] ?? m.role}
                     aria-label={t("settings.memberRole", { name: m.username })}
-                    onChange={(e) => void act(() => api.setMemberRole(id, m.user_id, e.target.value as Role))}
+                    onChange={(e) => {
+                      const role = e.target.value as Role;
+                      setRoleDraft((d) => {
+                        const { [m.user_id]: _, ...rest } = d;
+                        return role === m.role ? rest : { ...rest, [m.user_id]: role };
+                      });
+                    }}
                   >
                     <option value="manager">{t("role.manager")}</option>
                     <option value="viewer">{t("role.viewer")}</option>
@@ -154,14 +200,6 @@ function Settings({ workspace, onChange }: { workspace: Workspace; onChange: (w:
         )}
       </section>
 
-      <LetterboxdUsers workspace={workspace} />
-
-      {/* Actions: stacked, collapsed-by-default blocks (docs/spec/ui.md) once action types exist. */}
-      <section className="panel">
-        <h2 className="disp">{t("actions.title")}</h2>
-        <p className="muted">{t("actions.empty")}</p>
-      </section>
-
       {manager && (
         <section className="panel danger-zone">
           <h2 className="disp">{t("settings.danger")}</h2>
@@ -181,6 +219,7 @@ function AddMemberDialog({ workspaceId, onDone }: { workspaceId: string; onDone:
   const { t } = useI18n();
   const dialog = useRef<HTMLDialogElement>(null);
   const close = () => dialog.current?.close(); // fires onClose, which hands control back
+  const backdrop = useBackdropClose(dialog, close);
   useEffect(() => {
     dialog.current?.showModal();
   }, []);
@@ -208,7 +247,7 @@ function AddMemberDialog({ workspaceId, onDone }: { workspaceId: string; onDone:
       ref={dialog}
       className="modal"
       onClose={onDone}
-      onClick={(e) => e.target === dialog.current && close()} // backdrop click
+      {...backdrop}
     >
       <div className="title-row">
         <h1 className="disp">{t("settings.addMemberButton")}</h1>

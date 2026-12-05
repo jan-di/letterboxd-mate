@@ -8,11 +8,18 @@ from fastapi.responses import FileResponse, JSONResponse
 from sqlalchemy import text
 
 from . import migrate
-from .api import routes_admin, routes_auth, routes_letterboxd_users, routes_workspaces
+from .api import (
+    routes_actions,
+    routes_admin,
+    routes_auth,
+    routes_letterboxd_users,
+    routes_workspaces,
+)
 from .api.ratelimit import LoginThrottle
 from .api.schemas import HealthOut
 from .config import Settings, get_settings
 from .db import make_engine, make_sessionmaker, wait_for_db
+from .kinoheld import KinoheldClient
 from .letterboxd import LetterboxdClient
 
 CSRF_HEADER = "x-mate-csrf"
@@ -32,6 +39,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.engine = engine
         app.state.sessionmaker = make_sessionmaker(engine)
         yield
+        await app.state.kinoheld.aclose()
         if app.state.letterboxd is not None:
             await app.state.letterboxd.aclose()
         await engine.dispose()
@@ -39,6 +47,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app = FastAPI(title="letterboxd-mate", lifespan=lifespan)
     app.state.settings = settings
     app.state.login_throttle = LoginThrottle()
+    app.state.kinoheld = KinoheldClient(url=settings.kinoheld_url)
     # None when no credentials are configured; routes needing it then answer 503.
     app.state.letterboxd = (
         LetterboxdClient(
@@ -78,6 +87,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(routes_auth.router)
     app.include_router(routes_workspaces.router)
     app.include_router(routes_letterboxd_users.router)
+    app.include_router(routes_actions.router)
     _mount_frontend(app, settings.static_dir)
     return app
 

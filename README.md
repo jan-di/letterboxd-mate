@@ -64,7 +64,8 @@ All via `MATE_*` environment variables (a `backend/.env` file is read in develop
 | `MATE_AUTO_MIGRATE` | true | Apply pending migrations on every startup (any way of starting the app) |
 | `MATE_STATIC_DIR` | unset | Built frontend; set to `/app/static` in the image |
 | `MATE_LETTERBOXD_CLIENT_ID`, `MATE_LETTERBOXD_CLIENT_SECRET` | unset | Letterboxd API credentials (client credentials flow); without them, adding Letterboxd users is unavailable |
-| `MATE_TELEGRAM_BOT_TOKEN`, `MATE_KINOHELD_API_KEY` | unset | Used in later steps |
+| `MATE_KINOHELD_URL` | `https://next-live.kinoheld.de/graphql` | Kinoheld GraphQL endpoint (no credentials needed) |
+| `MATE_TELEGRAM_BOT_TOKEN` | unset | Used in later steps |
 
 ## Deployment
 
