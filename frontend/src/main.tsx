@@ -5,6 +5,7 @@ import { AuthProvider, useAuth } from "./auth";
 import Home from "./pages/Home";
 import Login from "./pages/Login";
 import Register from "./pages/Register";
+import WorkspacePage from "./pages/Workspace";
 import "./style.css";
 
 function RequireAuth({ children }: { children: React.ReactNode }) {
@@ -25,6 +26,14 @@ createRoot(document.getElementById("root")!).render(
             element={
               <RequireAuth>
                 <Home />
+              </RequireAuth>
+            }
+          />
+          <Route
+            path="/workspaces/:id"
+            element={
+              <RequireAuth>
+                <WorkspacePage />
               </RequireAuth>
             }
           />

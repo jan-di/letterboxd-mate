@@ -4,6 +4,20 @@ export interface User {
   is_admin: boolean;
 }
 
+export type Role = "manager" | "viewer";
+
+export interface Workspace {
+  id: string;
+  name: string;
+  role: Role; // the current user's role
+}
+
+export interface Member {
+  user_id: string;
+  username: string;
+  role: Role;
+}
+
 export class ApiError extends Error {
   constructor(
     public status: number,
@@ -41,4 +55,18 @@ export const api = {
     request<{ valid: boolean }>("GET", `/api/auth/invites/${encodeURIComponent(token)}`),
   register: (token: string, username: string, password: string) =>
     request<User>("POST", "/api/auth/register", { token, username, password }),
+
+  workspaces: () => request<Workspace[]>("GET", "/api/workspaces"),
+  createWorkspace: (name: string) => request<Workspace>("POST", "/api/workspaces", { name }),
+  workspace: (id: string) => request<Workspace>("GET", `/api/workspaces/${id}`),
+  renameWorkspace: (id: string, name: string) =>
+    request<Workspace>("PATCH", `/api/workspaces/${id}`, { name }),
+  deleteWorkspace: (id: string) => request<void>("DELETE", `/api/workspaces/${id}`),
+  members: (id: string) => request<Member[]>("GET", `/api/workspaces/${id}/members`),
+  addMember: (id: string, username: string, role: Role) =>
+    request<Member>("POST", `/api/workspaces/${id}/members`, { username, role }),
+  setMemberRole: (id: string, userId: string, role: Role) =>
+    request<void>("PATCH", `/api/workspaces/${id}/members/${userId}`, { role }),
+  removeMember: (id: string, userId: string) =>
+    request<void>("DELETE", `/api/workspaces/${id}/members/${userId}`),
 };

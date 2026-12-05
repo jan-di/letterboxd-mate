@@ -9,3 +9,19 @@ button { padding: .6rem; font-size: 1rem; border: 0; border-radius: 6px; backgro
 button:disabled { opacity: .6; }
 .error { color: #dc2626; margin: 0; }
 .muted { opacity: .65; font-size: .9rem; }
+.card.wide { width: min(36rem, 94vw); }
+h2 { font-size: 1.1rem; margin: 1.5rem 0 .5rem; }
+select { padding: .4rem; font-size: .95rem; border: 1px solid #8886; border-radius: 6px; background: transparent; color: inherit; }
+.list { list-style: none; padding: 0; margin: 0 0 1rem; display: grid; gap: .4rem; }
+.list li { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: .4rem 0; border-bottom: 1px solid #8882; }
+.row { display: flex; gap: .5rem; align-items: center; }
+button.secondary { background: transparent; color: inherit; border: 1px solid #8886; padding: .4rem .7rem; font-size: .9rem; }
+button.danger { background: #dc2626; }
+.title-row { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
+.title-row h1 { margin: 0; }
+button.icon { background: transparent; color: inherit; padding: .3rem .5rem; font-size: 1.3rem; line-height: 1; }
+button.icon:hover { background: #8882; }
+form.inline { display: flex; gap: .5rem; }
+form.inline input { flex: 1; }
+dialog.modal { width: min(34rem, 94vw); max-height: 90vh; padding: 1.5rem; border: 1px solid #8884; border-radius: 12px; background: Canvas; color: CanvasText; }
+dialog.modal::backdrop { background: #0006; }

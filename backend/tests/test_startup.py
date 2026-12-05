@@ -10,7 +10,10 @@ async def test_startup_applies_migrations():
     engine = create_async_engine(TEST_DB_URL)
     async with engine.begin() as conn:
         await conn.execute(
-            text("DROP TABLE IF EXISTS sessions, invites, users, alembic_version CASCADE")
+            text(
+                "DROP TABLE IF EXISTS workspace_members, workspaces, sessions, invites, users,"
+                " alembic_version CASCADE"
+            )
         )
 
     app = create_app(Settings(database_url=TEST_DB_URL, auto_migrate=True))

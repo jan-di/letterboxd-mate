@@ -8,7 +8,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from sqlalchemy import text
 
 from . import migrate
-from .api import routes_auth
+from .api import routes_auth, routes_workspaces
 from .api.ratelimit import LoginThrottle
 from .api.schemas import HealthOut
 from .config import Settings, get_settings
@@ -64,6 +64,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return {"status": "ok"}
 
     app.include_router(routes_auth.router)
+    app.include_router(routes_workspaces.router)
     _mount_frontend(app, settings.static_dir)
     return app
 

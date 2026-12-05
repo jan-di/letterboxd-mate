@@ -60,3 +60,33 @@ class RegisterIn(Request):
 
 class InviteCheckOut(Response):
     valid: bool
+
+
+# --- workspaces ------------------------------------------------------------------------
+
+RoleName = Literal["manager", "viewer"]
+
+
+class WorkspaceIn(Request):
+    name: str = Field(min_length=1, max_length=200)
+
+
+class WorkspaceOut(Response):
+    id: uuid.UUID
+    name: str
+    role: RoleName  # the requesting user's role
+
+
+class MemberOut(Response):
+    user_id: uuid.UUID
+    username: str
+    role: RoleName
+
+
+class MemberIn(Request):
+    username: str = Field(min_length=1, max_length=64)
+    role: RoleName
+
+
+class MemberRoleIn(Request):
+    role: RoleName

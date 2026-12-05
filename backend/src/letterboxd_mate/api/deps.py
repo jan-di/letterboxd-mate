@@ -1,3 +1,4 @@
+import uuid
 from collections.abc import AsyncIterator
 from typing import Annotated
 
@@ -5,8 +6,8 @@ from fastapi import Cookie, Depends, HTTPException, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..config import Settings
-from ..models import User
-from ..services import auth
+from ..models import User, Workspace
+from ..services import auth, workspaces
 
 SESSION_COOKIE = "mate_session"
 
@@ -35,3 +36,29 @@ async def current_user(
 
 
 CurrentUser = Annotated[User, Depends(current_user)]
+
+
+class WorkspaceAccess:
+    """The workspace a request is about, plus the current user's role in it."""
+
+    def __init__(self, workspace: Workspace, role: workspaces.Role):
+        self.workspace = workspace
+        self.role = role
+
+
+async def workspace_access(workspace_id: uuid.UUID, user: CurrentUser, db: DB) -> WorkspaceAccess:
+    try:
+        workspace, role = await workspaces.get_with_role(db, workspace_id, user)
+    except workspaces.NotFound as e:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, str(e)) from None
+    return WorkspaceAccess(workspace, role)
+
+
+async def workspace_manager(access: Annotated[WorkspaceAccess, Depends(workspace_access)]):
+    if access.role != workspaces.Role.MANAGER:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Requires the manager role.")
+    return access
+
+
+AnyMember = Annotated[WorkspaceAccess, Depends(workspace_access)]
+Manager = Annotated[WorkspaceAccess, Depends(workspace_manager)]
