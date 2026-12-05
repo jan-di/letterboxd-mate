@@ -218,11 +218,13 @@ export interface Channel {
   last_ok: boolean | null;
   last_error: string | null;
   enabled: boolean;
+  language: "en" | "de" | null; // the language of its messages; null: the channel has no choice
   letterboxd_users: LetterboxdUser[] | null; // null: all users of the workspace
 }
 
 export interface ChannelChanges {
   enabled?: boolean;
+  language?: "en" | "de";
   letterboxd_user_ids?: string[] | null; // null: all users of the workspace
 }
 

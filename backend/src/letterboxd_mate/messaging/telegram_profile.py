@@ -17,6 +17,7 @@ SHORT_DESCRIPTION = "Your Letterboxd companion: cinema program and film updates 
 
 COMMANDS = [
     BotCommand("start", "What this bot is and whether this chat is connected"),
+    BotCommand("settings", "Open the settings to manage this chat's workspace"),
     BotCommand("pair", "Connect this chat with a pairing code: /pair <code>"),
 ]
 

@@ -84,6 +84,7 @@ def _bot(ctx: Any) -> Bot:
 
 class TelegramHandler:
     queue = QUEUE
+    languages = fmt.LANGUAGES
 
     async def deliver(self, db: AsyncSession, message: Message, channel: Any, ctx: Any) -> None:
         row = await db.scalar(
@@ -98,7 +99,7 @@ class TelegramHandler:
         cls = TYPES[message.type]
         if message.version != cls.VERSION:
             raise RuntimeError(f"Unsupported {message.type} message version {message.version}")
-        parts = fmt.render(cls.model_validate(message.payload))
+        parts = fmt.render(cls.model_validate(message.payload), row.language)
         bot = _bot(ctx)
         for i, part in enumerate(parts):
             if i:
@@ -118,14 +119,17 @@ class TelegramHandler:
                 return
         record_result(row, None)
 
-    async def send_test(self, channel: Any, workspace_name: str, ctx: Any) -> None:
-        await send(_bot(ctx), channel.destination, fmt.check_message(workspace_name))
+    async def send_test(self, channel: Any, workspace_name: str, url: str, ctx: Any) -> None:
+        message = fmt.check_message(workspace_name, url, channel.language)
+        await send(_bot(ctx), channel.destination, message)
 
     async def reply(self, chat_id: int, message: fmt.ChatMessage, ctx: Any) -> None:
         await send(_bot(ctx), str(chat_id), message)
 
-    async def send_connected(self, chat_id: int, workspace_name: str, ctx: Any) -> None:
-        await send(_bot(ctx), str(chat_id), fmt.connected_message(workspace_name))
+    async def send_connected(
+        self, chat_id: int, workspace_name: str, url: str, lang: str, ctx: Any
+    ) -> None:
+        await send(_bot(ctx), str(chat_id), fmt.connected_message(workspace_name, url, lang))
 
 
 HANDLERS["telegram"] = TelegramHandler()

@@ -178,3 +178,63 @@ def test_next_unwatched_films_and_done():
 
 def test_url_with_parenthesis_is_escaped():
     assert fmt.link("x", "https://a/b_(c)") == "[x](https://a/b_(c\\))"
+
+
+def test_german_activity():
+    a = activity(
+        review=ReviewRef(text="Toll", spoilers=True),
+        ranks=[RankRef(source=LIST, rank=3), RankRef(source=DYNAMIC, rank=12)],
+    )
+    photo, review, ranks = fmt.activity(a, "de")
+    assert photo.text.startswith("📖 Ann\\_B hat zu ihrem Tagebuch hinzugefügt:\n")
+    assert review.text == "📝 Kritik: 🚨 Spoiler-Warnung 🚨\n<tg-spoiler>Toll</tg-spoiler>"
+    assert ranks.text == (
+        "📂 Kommt in beobachteten Listen vor:\n"
+        "\\#3 Top 250 \\(new\\)\n"
+        "\n"
+        "🎬 Kommt in beobachteten Filmen vor:\n"
+        "\\#12 Am beliebtesten diese Woche \\(Top 100\\)\n"
+    )
+
+
+def test_german_possessive_follows_the_pronoun_subject():
+    def text(kind, pronoun):
+        a = activity(kind).model_copy(update={"pronoun": pronoun})
+        return fmt.activity(a, "de")[0].text.splitlines()[0]
+
+    assert "zu seinem Tagebuch" in text("diary", PronounRef(subject="he", possessive="his"))
+    assert "zu seiner Watchlist" in text("watchlist", PronounRef(subject="he", possessive="his"))
+    assert "zu dem Tagebuch" in text("diary", None)
+    assert "zu der Watchlist" in text("watchlist", PronounRef(subject="they", possessive="their"))
+
+
+def test_german_next_unwatched():
+    m = NextUnwatched(user=USER, source=DYNAMIC, film=FILM, rank=2)
+    (photo,) = fmt.next_unwatched(m, "de")
+    assert photo.text.startswith(
+        "⏭️ Als Nächstes für Ann\\_B in "
+        "[Am beliebtesten diese Woche](https://letterboxd.com/films/popular/this/week) "
+        "\\(Top 100\\):\n\\#2 "
+    )
+    (done,) = fmt.next_unwatched(NextUnwatched(user=USER, source=LIST), "de")
+    assert done.text.endswith(
+        "aus [Top 250 \\(new\\)](https://boxd.it/L1):\n"
+        "_Keine ungesehenen Filme mehr in dieser Liste gefunden\\._"
+    )
+
+
+def test_both_languages_have_the_same_texts():
+    assert fmt.TEXTS["en"].keys() == fmt.TEXTS["de"].keys()
+    assert fmt.SORT_NAMES.keys() == fmt.SORT_NAMES_DE.keys()
+
+
+def test_language_for_telegram_language_codes():
+    assert [fmt.language_for(c) for c in ("de", "de-AT", "DE", "en", "fr", "", None)] == [
+        "de",
+        "de",
+        "de",
+        "en",
+        "en",
+        "en",
+        "en",
+    ]

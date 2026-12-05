@@ -48,13 +48,16 @@ class FakeBot:
         return updates
 
 
-def start_update(update_id: int, chat: dict, text: str) -> Update:
-    return Update.de_json(
-        {
-            "update_id": update_id,
-            "message": {"message_id": 1, "date": 0, "chat": chat, "text": text},
+def start_update(update_id: int, chat: dict, text: str, language_code: str | None = None) -> Update:
+    message = {"message_id": 1, "date": 0, "chat": chat, "text": text}
+    if language_code:
+        message["from"] = {
+            "id": 1,
+            "is_bot": False,
+            "first_name": "Ann",
+            "language_code": language_code,
         }
-    )
+    return Update.de_json({"update_id": update_id, "message": message})
 
 
 PRIVATE = {"id": 4711, "type": "private", "first_name": "Ann", "last_name": "B"}
@@ -75,14 +78,16 @@ def worker(app, settings, bot):
     return wk
 
 
-async def pair(owner, ws, worker, bot, chat=PRIVATE, kind="private", update_id=1):
+async def pair(
+    owner, ws, worker, bot, chat=PRIVATE, kind="private", update_id=1, language_code=None
+):
     """Connect `chat` to the workspace the way a person would; returns the pairing response."""
     r = await owner.post(
         f"/api/workspaces/{ws['id']}/channels/telegram/pairings", json={"chat": kind}
     )
     assert r.status_code == 201, r.text
     pairing = r.json()
-    bot.updates = [start_update(update_id, chat, pairing["command"])]
+    bot.updates = [start_update(update_id, chat, pairing["command"], language_code)]
     await worker.pair_once(bot, None, poll_timeout=0)
     return pairing
 
@@ -215,6 +220,33 @@ async def test_start_answers_and_does_not_pair(app, db, bot, worker):
     assert "Movie night" in bot.sent[0][1]["text"]
 
 
+async def test_settings_command_links_to_the_workspace_settings(app, db, bot, worker):
+    owner = await login(app, db, "owner")
+    ws = await make_workspace(owner, "Movie night")
+    bot.updates = [start_update(1, PRIVATE, "/settings")]
+    await worker.pair_once(bot, None, poll_timeout=0)
+    assert "not connected" in bot.sent[-1][1]["text"]  # nothing to manage yet
+
+    await pair(owner, ws, worker, bot, update_id=2)
+    bot.sent.clear()
+    bot.updates = [start_update(3, PRIVATE, "/settings")]
+    await worker.pair_once(bot, None, poll_timeout=0)
+    assert bot.sent[0][1]["text"] == (
+        f"[⚙️ Manage Movie night](http://test/workspaces/{ws['id']}/settings)"
+    )
+
+    # In a group only the command addressed to this bot is answered.
+    await pair(owner, ws, worker, bot, chat=GROUP, kind="group", update_id=4)
+    bot.sent.clear()
+    bot.updates = [
+        start_update(5, GROUP, "/settings"),
+        start_update(6, GROUP, "/settings@other_bot"),
+        start_update(7, GROUP, "/settings@mate_bot"),
+    ]
+    await worker.pair_once(bot, None, poll_timeout=0)
+    assert len(bot.sent) == 1 and bot.sent[0][1]["chat_id"] == -1002
+
+
 async def test_pair_without_code_explains(app, db, bot, worker):
     bot.updates = [start_update(1, PRIVATE, "/pair")]
     await worker.pair_once(bot, None, poll_timeout=0)
@@ -298,6 +330,8 @@ async def test_test_message(app, db, bot, worker):
     (kind, sent) = bot.sent[0]
     assert kind == "text" and sent["chat_id"] == 4711 and "Test message" in sent["text"]
     assert "Movie night" in sent["text"]
+    # It links to the workspace's settings.
+    assert f"[⚙️ Manage Movie night](http://test/workspaces/{ws['id']}/settings)" in (sent["text"])
     # A second one right away is refused.
     assert (await owner.post(f"{base}/{channel['id']}/test")).status_code == 429
 
@@ -648,7 +682,7 @@ async def test_profile_is_set_completely():
     assert bot.have["name"] == "Mate"
     assert "https://mate.example" in bot.have["desc"]
     assert len(bot.have["short"]) <= 120 and len(bot.have["desc"]) <= 512
-    assert [c.command for c in bot.have["commands"]] == ["start", "pair"]
+    assert [c.command for c in bot.have["commands"]] == ["start", "settings", "pair"]
 
 
 async def test_profile_only_writes_what_differs():
@@ -688,3 +722,55 @@ def test_bot_name_defaults_and_can_be_overridden(monkeypatch):
     assert name() == "Letterboxd Mate"
     assert name(telegram_bot_name="Mate") == "Mate"
     assert name(telegram_bot_name=" ") == "Letterboxd Mate"
+
+
+async def test_channel_language_defaults_to_the_pairing_persons_and_can_be_changed(
+    app, db, bot, worker
+):
+    owner = await login(app, db, "owner")
+    ws = await make_workspace(owner, "Filmabend")
+    await pair(owner, ws, worker, bot, language_code="de-DE")
+    assert "Verbunden" in bot.sent[-1][1]["text"]
+    base = f"/api/workspaces/{ws['id']}/channels"
+    channel = (await owner.get(base)).json()["items"][0]
+    assert channel["language"] == "de"
+
+    # Pairing the same chat again keeps the language of the channel.
+    await pair(owner, ws, worker, bot, language_code="en", update_id=2)
+    assert (await owner.get(base)).json()["items"][0]["language"] == "de"
+
+    url = f"{base}/{channel['id']}"
+    bot.sent.clear()
+    await owner.post(f"{url}/test")
+    assert "Testnachricht" in bot.sent[0][1]["text"]
+
+    r = await owner.patch(url, json={"language": "en"})
+    assert r.status_code == 200 and r.json()["language"] == "en"
+    app.state.channel_tests.clear()
+    bot.sent.clear()
+    await owner.post(f"{url}/test")
+    assert "Test message" in bot.sent[0][1]["text"]
+
+    assert (await owner.patch(url, json={"language": "fr"})).status_code == 422
+
+
+async def test_messages_are_delivered_in_the_language_of_the_channel(app, db, bot, worker):
+    owner = await login(app, db, "owner")
+    ws = await make_workspace(owner)
+    await pair(owner, ws, worker, bot)
+    base = f"/api/workspaces/{ws['id']}/channels"
+    channel = (await owner.get(base)).json()["items"][0]
+    assert channel["language"] == "en"  # the person has no language: English
+    await owner.patch(f"{base}/{channel['id']}", json={"language": "de"})
+    bot.sent.clear()
+
+    await messages_svc.publish(db, uuid.UUID(ws["id"]), None, next_unwatched())
+    await db.commit()
+    assert await worker.run_next()
+    assert bot.sent[0][1]["caption"].startswith("⏭️ Als Nächstes für Ann in [L](https://boxd.it/L):")
+
+
+async def test_unconnected_chat_is_answered_in_the_language_of_the_person(app, db, bot, worker):
+    bot.updates = [start_update(1, PRIVATE, "/start", "de")]
+    await worker.pair_once(bot, None, poll_timeout=0)
+    assert "Hallo" in bot.sent[0][1]["text"]

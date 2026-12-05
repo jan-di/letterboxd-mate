@@ -343,6 +343,7 @@ class ChannelOut(Response):
     last_ok: bool | None
     last_error: str | None  # if it failed
     enabled: bool
+    language: Literal["en", "de"] | None  # the language of its messages; null: no choice
     letterboxd_users: list[LetterboxdUserOut] | None  # null: all users; may be empty
 
 
@@ -351,6 +352,7 @@ class ChannelUpdateIn(Request):
     those users of the workspace, an explicit `null` uses all of them again."""
 
     enabled: bool | None = None
+    language: Literal["en", "de"] | None = None
     letterboxd_user_ids: list[str] | None = Field(default=None, min_length=1, max_length=500)
 
 

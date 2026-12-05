@@ -267,6 +267,7 @@ const de: Record<Key, string> = {
   "channels.chat.private": "Privater Chat",
   "channels.chat.group": "Gruppe",
   "channels.chat.supergroup": "Gruppe",
+  "channels.language": "Sprache der Nachrichten",
   "channels.test": "Testnachricht senden",
   "channels.testing": "Sende…",
   "channels.testOk": "Testnachricht gesendet.",

@@ -29,9 +29,9 @@ log = logging.getLogger(__name__)
 
 PAIRING_TTL = timedelta(minutes=15)
 PAIRING_CHATS = ("private", "group")
-# /pair <code>, and /start <code> (what the "Start" button of the link sends); /start alone just
-# answers. In a group a command can be addressed to one bot: /pair@bot <code>.
-COMMAND = re.compile(r"^/(start|pair)(?:@(\w+))?(?:\s+(\S+))?$")
+# /pair <code>, and /start <code> (what the "Start" button of the link sends); /start alone and
+# /settings just answer. In a group a command can be addressed to one bot: /pair@bot <code>.
+COMMAND = re.compile(r"^/(start|pair|settings)(?:@(\w+))?(?:\s+(\S+))?$")
 
 
 class ChannelError(Exception):
@@ -96,12 +96,18 @@ async def update_channel(
     channel: WorkspaceChannel,
     *,
     enabled: bool | None = None,
+    language: str | None = None,
     letterboxd_user_ids: list[str] | None | Unset = UNSET,
 ) -> None:
     """`letterboxd_user_ids`: a list restricts the channel to those users of its workspace,
-    None uses all of them again, UNSET leaves it as it is."""
+    None uses all of them again, UNSET leaves it as it is. `language`: only for channel types
+    that offer it."""
     if enabled is not None:
         channel.enabled = enabled
+    if language is not None:
+        if language not in messaging.HANDLERS[channel.type].languages:
+            raise InvalidInput("This channel does not support that language.")
+        channel.language = language
     if not isinstance(letterboxd_user_ids, Unset):
         await _set_users(db, channel, letterboxd_user_ids)
     await db.flush()
@@ -151,12 +157,20 @@ async def delete_channel(db: AsyncSession, channel: WorkspaceChannel) -> None:
     await db.flush()
 
 
+def workspace_url(settings: Any, workspace_id: uuid.UUID) -> str:
+    """Where a workspace is managed in the web app."""
+    return f"{settings.public_url.rstrip('/')}/workspaces/{workspace_id}/settings"
+
+
 async def send_test(channel: WorkspaceChannel, workspace: Workspace, ctx: Any) -> None:
     """Send the channel's test message right now. Raises whatever the handler raises."""
     handler = messaging.HANDLERS[channel.type]
     try:
         await handler.send_test(
-            messaging.Channel(channel.type, channel.destination), workspace.name, ctx
+            messaging.Channel(channel.type, channel.destination, channel.language),
+            workspace.name,
+            workspace_url(ctx.settings, workspace.id),
+            ctx,
         )
     except TelegramError as e:
         messaging.record_result(channel, describe(e))
@@ -201,17 +215,15 @@ def _chat_title(chat: Chat) -> str:
     )
 
 
-async def _connected_to(db: AsyncSession, chat_id: int) -> list[str]:
-    return list(
-        await db.scalars(
-            select(Workspace.name)
-            .join(WorkspaceChannel, WorkspaceChannel.workspace_id == Workspace.id)
-            .where(
-                WorkspaceChannel.type == "telegram", WorkspaceChannel.destination == str(chat_id)
-            )
-            .order_by(Workspace.name)
-        )
+async def _connected_to(db: AsyncSession, chat_id: int, settings: Any) -> list[tuple[str, str]]:
+    """Name and settings URL of the workspaces a chat is connected to."""
+    rows = await db.execute(
+        select(Workspace.name, Workspace.id)
+        .join(WorkspaceChannel, WorkspaceChannel.workspace_id == Workspace.id)
+        .where(WorkspaceChannel.type == "telegram", WorkspaceChannel.destination == str(chat_id))
+        .order_by(Workspace.name)
     )
+    return [(name, workspace_url(settings, wid)) for name, wid in rows]
 
 
 async def _reply(handler: TelegramHandler, chat_id: int, message, ctx: Any) -> None:
@@ -237,14 +249,21 @@ async def handle_update(
     if target is not None and target.lower() != username.lower():
         return  # for another bot of the group
     chat = message.chat
+    # Answers to a chat that is not connected yet use the language of the person who wrote.
+    lang = fmt.language_for(message.from_user.language_code if message.from_user else None)
     # In a group a bare command reaches every bot: only answer if it is addressed to us.
     answers = chat.type == "private" or target is not None
+    if command == "settings":
+        if answers:
+            connected = await _connected_to(db, chat.id, ctx.settings)
+            await _reply(handler, chat.id, fmt.settings_message(connected, lang), ctx)
+        return
     if code is None:
         if answers:
             reply = (
-                fmt.start_message(await _connected_to(db, chat.id))
+                fmt.start_message(await _connected_to(db, chat.id, ctx.settings), lang)
                 if command == "start"
-                else fmt.pair_usage_message()
+                else fmt.pair_usage_message(lang)
             )
             await _reply(handler, chat.id, reply, ctx)
         return
@@ -260,13 +279,7 @@ async def handle_update(
     workspace = await db.get(Workspace, pairing.workspace_id) if pairing else None
     if pairing is None or workspace is None:
         if answers or command == "pair":
-            await _reply(handler, chat.id, fmt.bad_code_message(), ctx)
-        return
-    try:
-        # The channel exists only if this works: it proves messages can be delivered.
-        await handler.send_connected(chat.id, workspace.name, ctx)
-    except TelegramError as e:
-        pairing.error = describe(e)
+            await _reply(handler, chat.id, fmt.bad_code_message(lang), ctx)
         return
     channel = await db.scalar(
         select(WorkspaceChannel).where(
@@ -275,12 +288,25 @@ async def handle_update(
             WorkspaceChannel.destination == str(chat.id),
         )
     )
+    # A new channel starts in the language of the person who connected it; pairing an existing
+    # channel again keeps its language.
+    if channel is not None:
+        lang = channel.language
+    try:
+        # The channel exists only if this works: it proves messages can be delivered.
+        await handler.send_connected(
+            chat.id, workspace.name, workspace_url(ctx.settings, workspace.id), lang, ctx
+        )
+    except TelegramError as e:
+        pairing.error = describe(e)
+        return
     if channel is None:
         channel = WorkspaceChannel(
             id=uuid.uuid4(),
             workspace_id=workspace.id,
             type="telegram",
             destination=str(chat.id),
+            language=lang,
         )
         db.add(channel)
     channel.chat_type = chat.type

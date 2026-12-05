@@ -100,7 +100,7 @@ failing external channel therefore never blocks or loses the others (see
 
 ## Telegram bot
 
-If the bot is configured, the worker long-polls its updates (`getUpdates`), answers `/start` and
+If the bot is configured, the worker long-polls its updates (`getUpdates`), answers `/start` and `/settings` and
 completes [pairings](channels.md#pairing-adding-a-channel) with `/pair`. It is the only consumer
 of the bot's updates (there is exactly one worker; do not poll the same bot elsewhere). A stop
 request ends the long poll at once.
@@ -115,7 +115,7 @@ are needed:
 - the **short description** (at most 120 characters; shown on the bot's profile page and in
   share-link previews) and the **description** (at most 512; shown in the empty chat before
   `/start`). The description contains the app's public URL (`MATE_PUBLIC_URL`),
-- the **commands** (`/start`, `/pair`, see [channels.md](channels.md#pairing-adding-a-channel)),
+- the **commands** (`/start`, `/settings`, `/pair`, see [channels.md](channels.md#pairing-adding-a-channel)),
 - the **default administrator rights**: none, for groups and for channels,
 - the **name**: `MATE_TELEGRAM_BOT_NAME`, default `Letterboxd Mate`.
 

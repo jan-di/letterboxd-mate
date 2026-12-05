@@ -289,6 +289,8 @@ class WorkspaceChannel(Base):
     enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
     # True if restricted to the users in `channel_letterboxd_users` (possibly none), like actions.
     users_restricted: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    # The language of the messages (`en` or `de`), for channel types that have one (Telegram).
+    language: Mapped[str] = mapped_column(String(8), default="en", server_default="en")
 
 
 class ChannelLetterboxdUser(Base):

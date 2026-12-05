@@ -264,6 +264,7 @@ const en = {
   "channels.chat.private": "Private chat",
   "channels.chat.group": "Group",
   "channels.chat.supergroup": "Group",
+  "channels.language": "Language of messages",
   "channels.test": "Send test message",
   "channels.testing": "Sending…",
   "channels.testOk": "Test message sent.",

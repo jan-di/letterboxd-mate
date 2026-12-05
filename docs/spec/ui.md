@@ -130,11 +130,13 @@ save button.
   [last send attempt](channels.md#test-message)) and, if restricted, the selected users as
   overlapping pictures like action blocks; the expanded block
   starts with the same **basic controls as an action block** (enabled switch, Users dropdown with
-  the list of users below), edited as a draft and saved with the bar like actions; then shows when
+  the list of users below) and the **Language** dropdown for the messages (German, English; see
+  [channels.md](channels.md#language)), edited as a draft and saved with the bar like actions;
+  then shows when
   the last message was sent and its result (with the error) and holds,
   for Managers, the **test message** button (its result is shown in the block) and the remove
   button (asks for confirmation). Managers add channels with the assistant. Adding, removing and
-  testing are immediate operations; enabled and users are part of the draft.
+  testing are immediate operations; enabled, language and users are part of the draft.
 - **Add assistant** (a modal): step 1, choose the channel type (Telegram so far); step 2, for
   Telegram choose *private chat* or *group*. Step 3 shows the numbered instructions for the
   choice, the link to open (button), the bot's name and the fallback command (`/pair …`) with a copy button, and a status

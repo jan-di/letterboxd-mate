@@ -7,7 +7,7 @@ several channels.
 
 Channels are **outbound only**: the Workspace sends messages; users cannot send commands or
 replies back through a channel. The one exception is **pairing**: to connect a channel (see
-[Telegram](#telegram)) the bot listens for its two commands, `/pair` and `/start`. Other inbound interaction is a possible later extension and requires a spec change.
+[Telegram](#telegram)) the bot listens for its commands, `/pair` and `/start` (and `/settings`, which only answers). Other inbound interaction is a possible later extension and requires a spec change.
 
 ## Routing
 
@@ -24,6 +24,9 @@ basic settings:
   without a user only go to unrestricted channels. The rules for the selection are those of
   actions: at least one user when saving, and a selection that is emptied by removing a user stays
   restricted, to nobody.
+
+External channel types that present text also have a **language** setting, see
+[Language](#language).
 
 Both are checked when the message is written (when the delivery tasks are enqueued) and `enabled`
 once more when the delivery is sent.
@@ -70,9 +73,32 @@ or disappears.
 
 A message carries no language and no formatting. Presenting it is the job of the
 **channel handler**: each channel type has a handler that converts a message into the channel's
-native form (the app feed: a frame in the web UI, in the browser's language; Telegram, later: one
-or more chat messages with photo, parse mode, ...). A channel type that needs a language will get
-a setting for it when it is added.
+native form (the app feed: a frame in the web UI, in the browser's language; Telegram: one or
+more chat messages with photo, parse mode, ...). A channel type that needs a language has a
+setting for it, see [Language](#language).
+
+### Language
+
+A channel type whose messages contain text (Telegram; later mail) has a **language** setting per
+channel: `en` (English) or `de` (German). The handler picks the texts of the message from its
+catalog for that language; the stored message stays language-free. The app feed is not affected: it
+follows the language of the web UI. Managers change it in the channel's settings; all members can
+see it. A channel type without text (none so far) has no language setting.
+
+- **Default**: a channel starts in the language of the person who connected it, if known (for
+  Telegram: the `language_code` of the user who sent the pairing command; any `de-*` is German),
+  otherwise English. Channels that existed before the setting are English. Pairing a chat again
+  that already is a channel keeps its language.
+- **Scope**: everything the handler sends to the channel: messages, the test message and the
+  confirmation of pairing. The bot's answers to a chat that is not connected (`/start`, `/pair`
+  without or with a wrong code) use the language of the person who wrote the command, as the chat
+  has no language yet.
+- **What is translated**: the fixed texts (sentences, headings, names of list orders). Film
+  titles, names, review texts and tags are shown as stored. In German the possessive of
+  "added to ... diary/watchlist" is derived from the Letterboxd pronoun's subject (he/she), `dem`/`der`
+  if none, like in the web app. Numbers and the statistics lines are the same in both languages.
+- Adding a language means adding it to the handler's catalog and to the list of languages the
+  setting accepts.
 
 A message is stored as: id, Workspace, the action that produced it (kept as a reference that is
 cleared when the action is deleted), type, schema version, payload (JSON) and time.
@@ -141,8 +167,11 @@ The bot's commands:
   answered with a short explanation.
 - **`/start`** (no code) only answers: what the bot is, which Workspaces this chat is connected to
   (or that it is not connected yet) and that `/pair <code>` connects it. It changes nothing.
+- **`/settings`** answers with a link to the settings of each Workspace this chat is connected to
+  ("⚙️ Manage <workspace name>", see [Link to the workspace](#link-to-the-workspace)); if the chat
+  is not connected it answers like `/start`. It changes nothing.
 - In a group a command without the bot's name reaches every bot there, so the bot only answers
-  `/start` and `/pair` without code when it is addressed (`/start@<bot>`); commands addressed to
+  `/start`, `/settings` and `/pair` without code when it is addressed (`/start@<bot>`); commands addressed to
   another bot are ignored.
 
 All other messages the bot receives are ignored.
@@ -159,12 +188,22 @@ result or the error is shown at once. Test messages are not stored as messages a
 in the feed. A channel type's handler provides its test message. Test messages are limited to one
 every 5 seconds per channel.
 
+#### Link to the workspace
+
+The messages that are about the connection itself (not those of the actions) link to the
+Workspace's settings in the web app (`MATE_PUBLIC_URL` + `/workspaces/<id>/settings`) so that
+the chat leads to where it is managed: the **confirmation of pairing** and the **test message** end
+with a line "⚙️ Manage <workspace name>" (German: "⚙️ <workspace name> verwalten") with the link, and
+`/start` links the name of each workspace the chat is connected to. Messages produced by actions
+carry no such link: they would repeat it in every message.
+
 #### Presentation
 
 The Telegram handler converts a message into one or more chat messages (**MarkdownV2**, plus
-HTML for reviews). The format is that of the earlier Telegram bot of this project, in English (Telegram channels
-have no language setting yet), except that `next_unwatched` names the user and shows the film like
-an activity message:
+HTML for reviews). The format is that of the earlier Telegram bot of this project, which was English
+only; the texts below are the English ones, German follows the same structure (the exact texts of
+both languages are in `messaging/telegram_format.py`). `next_unwatched` names the user and shows
+the film like an activity message:
 
 - **Poster**: if the message has a poster, the first chat message is a photo with the text as
   caption (with notification); if sending the photo fails because Telegram cannot load the

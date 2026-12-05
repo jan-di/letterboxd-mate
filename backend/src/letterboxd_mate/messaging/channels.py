@@ -18,17 +18,20 @@ from ..models import ChannelLetterboxdUser, Message, WorkspaceChannel
 class Channel:
     kind: str  # the channel type, the key of HANDLERS
     destination: str  # e.g. a chat id; also the throttle key of its deliveries
+    language: str = "en"  # the language of its messages
 
 
 class ChannelHandler(Protocol):
     queue: str  # the task queue of its deliveries (carries the rate limit, see worker.md)
+    languages: tuple[str, ...]  # the languages it can present messages in; empty: no choice
 
     async def deliver(self, db: AsyncSession, message: Message, channel: Channel, ctx: Any) -> None:
         """Convert the message and send it. Runs as a task, so it may be retried: it must be
         safe to call again after a failure."""
 
-    async def send_test(self, channel: Channel, workspace_name: str, ctx: Any) -> None:
-        """Send a short test message right away (not queued); raises if it cannot be sent."""
+    async def send_test(self, channel: Channel, workspace_name: str, url: str, ctx: Any) -> None:
+        """Send a short test message right away (not queued); raises if it cannot be sent. `url`:
+        the workspace's settings in the web app."""
 
 
 HANDLERS: dict[str, ChannelHandler] = {}
@@ -56,7 +59,7 @@ async def external_channels(
     )
     stmt = stmt.where(~WorkspaceChannel.users_restricted | selected)
     rows = await db.scalars(stmt.order_by(WorkspaceChannel.created_at, WorkspaceChannel.id))
-    return [Channel(row.type, row.destination) for row in rows]
+    return [Channel(row.type, row.destination, row.language) for row in rows]
 
 
 from . import telegram_handler  # noqa: E402,F401  (registers the handler of the Telegram channel)

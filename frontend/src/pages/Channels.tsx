@@ -4,7 +4,7 @@ import { useDirtySection } from "../components/Dirty";
 import { Chevron, Plus } from "../components/icons";
 import { useBackdropClose } from "../components/useBackdropClose";
 import { RelativeTime } from "../components/RelativeTime";
-import { useI18n } from "../i18n";
+import { LANGS, useI18n, type Lang } from "../i18n";
 import { AvatarStack } from "./LetterboxdUsers";
 import { UsersList, UsersMode } from "./Actions";
 
@@ -120,10 +120,11 @@ export default function Channels({
 
 interface Draft {
   enabled: boolean;
+  language: Lang | null; // null: not a choice of this channel
   user_ids: string[] | null; // null: all users of the workspace
 }
 
-const draftOf = (c: Channel): Draft => ({ enabled: c.enabled, user_ids: c.letterboxd_users?.map((u) => u.id) ?? null });
+const draftOf = (c: Channel): Draft => ({ enabled: c.enabled, language: c.language, user_ids: c.letterboxd_users?.map((u) => u.id) ?? null });
 const sameSet = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x));
 
 function ChannelBlock({
@@ -159,9 +160,10 @@ function ChannelBlock({
   const stored = c.letterboxd_users?.map((u) => u.id) ?? null;
   const changed = {
     enabled: draft.enabled !== c.enabled,
+    language: draft.language !== c.language,
     users: (draft.user_ids === null) !== (stored === null) || (!!draft.user_ids && !sameSet(draft.user_ids, stored ?? [])),
   };
-  const dirty = changed.enabled || changed.users;
+  const dirty = changed.enabled || changed.language || changed.users;
 
   // A reload (e.g. after a Letterboxd user was removed) updates blocks without unsaved edits.
   const dirtyNow = useRef(dirty);
@@ -177,6 +179,7 @@ function ChannelBlock({
       if (changed.users && userIds?.length === 0) throw new Error(t("users.atLeastOne"));
       const next = await api.updateChannel(workspaceId, c.id, {
         ...(changed.enabled ? { enabled: draft.enabled } : {}),
+        ...(changed.language && draft.language ? { language: draft.language } : {}),
         ...(changed.users ? { letterboxd_user_ids: userIds } : {}),
       });
       onChange(next);
@@ -229,6 +232,22 @@ function ChannelBlock({
               disabled={!manager}
               onChange={(user_ids) => setDraft((d) => ({ ...d, user_ids }))}
             />
+            {draft.language && (
+              <label className="inline-field">
+                <span>{t("channels.language")}</span>
+                <select
+                  value={draft.language}
+                  disabled={!manager}
+                  onChange={(e) => setDraft((d) => ({ ...d, language: e.target.value as Lang }))}
+                >
+                  {LANGS.map((l) => (
+                    <option key={l.code} value={l.code}>
+                      {l.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
           </div>
           {userIds && (
             <UsersList

@@ -6,6 +6,7 @@ import uuid
 from fastapi import APIRouter, HTTPException, Request, status
 from telegram.error import TelegramError
 
+from ..messaging.channels import HANDLERS
 from ..messaging.telegram_handler import describe
 from ..models import TelegramPairing, WorkspaceChannel
 from ..services import channels as service
@@ -35,6 +36,7 @@ def _out(c: WorkspaceChannel, users: dict | None = None) -> ChannelOut:
     selected = (users or {}).get(c.id)
     return ChannelOut(
         enabled=c.enabled,
+        language=c.language if HANDLERS[c.type].languages else None,  # type: ignore[arg-type]
         letterboxd_users=[
             LetterboxdUserOut(
                 id=u.id, username=u.username, display_name=u.display_name, avatar_url=u.avatar_url
@@ -150,6 +152,7 @@ async def update_channel(
             db,
             channel,
             enabled=body.enabled,
+            language=body.language,
             letterboxd_user_ids=(
                 body.letterboxd_user_ids
                 if "letterboxd_user_ids" in body.model_fields_set
