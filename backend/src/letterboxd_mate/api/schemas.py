@@ -113,8 +113,22 @@ class LetterboxdUserAddIn(Request):
 
 # --- actions and cinemas ---------------------------------------------------------------
 
-ActionType = Literal["cinema_program"]
+ActionType = Literal["cinema_program", "activity", "track_list", "track_dynamic_list"]
 CompareWith = Literal["watchlist"]
+ActivityType = Literal["diary", "review", "watchlist", "like", "rating"]
+ListSort = Literal[
+    "film_name",
+    "release_latest",
+    "release_earliest",
+    "rating_high",
+    "rating_low",
+    "duration_longest",
+    "duration_shortest",
+    "popularity",
+    "popularity_week",
+    "popularity_month",
+    "popularity_year",
+]
 
 
 class CinemaOut(Response):
@@ -134,27 +148,58 @@ class PlaceOut(Response):
     longitude: float
 
 
+class LetterboxdListOut(Response):
+    id: str  # the Letterboxd id
+    name: str
+    owner_username: str
+    owner_display_name: str
+    film_count: int
+
+
 class ActionOut(Response):
+    """Settings that do not belong to the action's type are null."""
+
     id: uuid.UUID
     type: ActionType
-    name: str
     enabled: bool
-    compare_with: list[CompareWith]  # at least one
-    cinemas: list[CinemaOut]  # sorted by name
+    compare_with: list[CompareWith] | None  # cinema_program
+    cinema: CinemaOut | None  # cinema_program
+    activity_types: list[ActivityType] | None  # activity
+    list: LetterboxdListOut | None  # track_list
+    track_next_unwatched: bool | None  # track_list, track_dynamic_list
+    show_rank: bool | None  # track_list, track_dynamic_list
+    sort: ListSort | None  # track_dynamic_list
+    limit: int | None  # track_dynamic_list
+    letterboxd_users: list[LetterboxdUserOut] | None  # null: all users; may be empty
 
 
 class ActionCreateIn(Request):
+    """`cinema_id` is required for `cinema_program` and `list_id` for `track_list`; the other
+    types take neither."""
+
     type: ActionType
-    name: str = Field(min_length=1, max_length=200)
+    cinema_id: str | None = Field(default=None, min_length=1, max_length=32)
+    list_id: str | None = Field(default=None, min_length=1, max_length=32)
 
 
 class ActionUpdateIn(Request):
-    """Fields left out stay unchanged. `cinema_ids` replaces the whole cinema list."""
+    """Fields left out stay unchanged. The cinema and the list cannot be changed.
 
-    name: str | None = Field(default=None, min_length=1, max_length=200)
+    `letterboxd_user_ids`: a list restricts the action to those users of the workspace, an
+    explicit `null` uses all of them again."""
+
+    letterboxd_user_ids: list[str] | None = Field(default=None, min_length=1, max_length=500)
     enabled: bool | None = None
-    compare_with: list[CompareWith] | None = Field(default=None, min_length=1)
-    cinema_ids: list[str] | None = Field(default=None, max_length=100)
+    compare_with: list[CompareWith] | None = None
+    activity_types: list[ActivityType] | None = None
+    track_next_unwatched: bool | None = None
+    show_rank: bool | None = None
+    sort: ListSort | None = None
+    limit: int | None = Field(default=None, ge=1, le=1000)
+
+
+class LetterboxdListResolveIn(Request):
+    url: str = Field(min_length=1, max_length=300)
 
 
 # --- admin -----------------------------------------------------------------------------
@@ -197,3 +242,19 @@ class CachedKinoheldCinemaOut(Response):
 class CachedKinoheldCinemasOut(Response):
     total: int  # matches of the search, across all pages
     items: list[CachedKinoheldCinemaOut]
+
+
+class CachedLetterboxdListOut(Response):
+    id: str  # the Letterboxd id
+    name: str
+    owner_username: str
+    owner_display_name: str
+    film_count: int
+    fetched_at: datetime
+    stale: bool  # older than its TTL
+    workspace_count: int  # number of workspaces using it (never which)
+
+
+class CachedLetterboxdListsOut(Response):
+    total: int  # matches of the search, across all pages
+    items: list[CachedLetterboxdListOut]

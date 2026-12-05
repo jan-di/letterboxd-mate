@@ -17,7 +17,7 @@ from .errors import (
     RateLimited,
     Unavailable,
 )
-from .models import MemberSearchItem, MemberSummary, SearchResponse
+from .models import ListSummary, MemberSummary, SearchItem, SearchResponse
 
 DEFAULT_BASE_URL = "https://api.letterboxd.com/api/v0"
 TOKEN_MARGIN = 60  # renew this many seconds before the token expires
@@ -140,7 +140,7 @@ class LetterboxdClient:
                 "perPage": limit,
             },
         )
-        items: list[MemberSearchItem] = self._parse(SearchResponse, resp.json()).items
+        items: list[SearchItem] = self._parse(SearchResponse, resp.json()).items
         return [i.member for i in items if i.type == "MemberSearchItem" and i.member]
 
     async def member_id_for_username(self, username: str) -> str:
@@ -152,3 +152,23 @@ class LetterboxdClient:
             if member.username.lower() == username.lower():
                 return member.id
         raise NotFound("No such Letterboxd user.")
+
+    # --- lists -------------------------------------------------------------------------
+
+    async def get_list(self, list_id: str) -> ListSummary:
+        """Raises NotFound for unknown ids (also for ids of something that is not a list)."""
+        resp = await self._get(f"/list/{list_id}")
+        return self._parse(ListSummary, resp.json())
+
+    async def search_lists(self, query: str, limit: int = 10) -> list[ListSummary]:
+        resp = await self._get(
+            "/search",
+            {
+                "input": query,
+                "include": "ListSearchItem",
+                "searchMethod": "Autocomplete",
+                "perPage": limit,
+            },
+        )
+        items: list[SearchItem] = self._parse(SearchResponse, resp.json()).items
+        return [i.list for i in items if i.type == "ListSearchItem" and i.list]

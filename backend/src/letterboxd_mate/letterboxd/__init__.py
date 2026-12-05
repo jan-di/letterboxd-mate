@@ -7,13 +7,14 @@ from .errors import (
     RateLimited,
     Unavailable,
 )
-from .models import MemberSummary
+from .models import ListSummary, MemberSummary
 
 __all__ = [
     "AuthFailed",
     "InvalidRequest",
     "LetterboxdClient",
     "LetterboxdError",
+    "ListSummary",
     "MemberSummary",
     "NotFound",
     "RateLimited",

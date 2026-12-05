@@ -37,15 +37,27 @@ class MemberSummary(BaseModel):
         return self.avatar.best_url() if self.avatar else None
 
 
-class MemberSearchItem(BaseModel):
+class ListSummary(BaseModel):
+    model_config = ConfigDict(extra="ignore", populate_by_name=True)
+
+    id: str
+    name: str
+    film_count: int = Field(default=0, alias="filmCount")
+    owner: MemberSummary
+
+
+class SearchItem(BaseModel):
+    """One search result; only the member and list items are read."""
+
     model_config = ConfigDict(extra="ignore")
 
     type: str
     score: float = 0
     member: MemberSummary | None = None
+    list: ListSummary | None = None
 
 
 class SearchResponse(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
-    items: list[MemberSearchItem] = []
+    items: list[SearchItem] = []

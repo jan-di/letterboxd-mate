@@ -30,7 +30,7 @@ export function detectLang(): Lang {
 
 type Params = Record<string, string | number>;
 
-interface I18n {
+export interface I18n {
   lang: Lang;
   setLang: (l: Lang) => void;
   t: (key: Key, params?: Params) => string;

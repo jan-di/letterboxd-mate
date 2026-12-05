@@ -116,3 +116,37 @@ async def test_member_id_for_username_needs_exact_match():
         await client.member_id_for_username("alic")
     with pytest.raises(NotFound):
         await client.member_id_for_username("../etc")
+
+
+LIST = {"id": "abc12", "name": "Top 10", "filmCount": 10, "owner": MEMBER}
+
+
+async def test_get_list_and_search_lists():
+    def handler(r: httpx.Request) -> httpx.Response:
+        if r.url.path.endswith("/list/abc12"):
+            return httpx.Response(200, json=LIST)
+        if r.url.path.endswith("/list/nope"):
+            return httpx.Response(404)
+        return httpx.Response(
+            200,
+            json={
+                "items": [
+                    {"type": "ListSearchItem", "score": 1, "list": LIST},
+                    {"type": "MemberSearchItem", "member": MEMBER},
+                ]
+            },
+        )
+
+    client, seen = make_client(handler)
+    got = await client.get_list("abc12")
+    assert (got.id, got.name, got.film_count, got.owner.username) == (
+        "abc12",
+        "Top 10",
+        10,
+        "alice",
+    )
+    with pytest.raises(NotFound):
+        await client.get_list("nope")
+    found = await client.search_lists("top")
+    assert [x.id for x in found] == ["abc12"]
+    assert seen[-1].url.params["include"] == "ListSearchItem"

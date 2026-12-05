@@ -54,11 +54,10 @@ shows the username.
 Settings are edited as a **draft** and saved together, instead of every field having its own
 save button.
 
-- Editable fields (Workspace name, member roles, and everything inside an action block: name,
-  enabled, compare with, cinemas) change only the draft. The page is then **dirty**.
+- Editable fields (Workspace name, member roles, and everything inside an action block: enabled,
+  compare with, activity types, ...) change only the draft. The page is then **dirty**.
 - While dirty, a bar sticks to the bottom of the screen with two buttons: **Save changes**
-  (persists all drafts of the page) and **Reset changes** (throws them all away). A dirty action
-  block is marked "Unsaved" in its header.
+  (persists all drafts of the page) and **Reset changes** (throws them all away).
 - If saving partly fails, what was saved is clean again, the rest stays dirty, and the bar shows
   the error.
 - **Leaving with unsaved changes asks first**: closing or reloading the tab uses the browser's own
@@ -71,17 +70,40 @@ save button.
 
 - The actions of a Workspace are shown as **blocks stacked vertically**, one block per action
   instance (see [actions.md](actions.md)).
-- A block is **collapsed by default** and shows: action type, a name/summary, enabled/disabled state.
-  Expanding a block (accordion; several may be open) reveals all its settings, including enabled
-  toggle, Letterboxd user restriction and type-specific configuration.
-- Managers can add an action (choose from the predefined types), reorder is not required, remove an
-  action. Viewers can expand blocks but not change anything.
-- **Cinema selector** (type `cinema_program`, see [actions.md](actions.md)): inside the block the
-  chosen cinemas are listed with a remove button; "Add cinemas" opens a modal with a single search
-  field and a "use my location" button. Results are two groups (name matches, then nearby), added
-  with one tap each; the modal stays open so several can be added.
+- A block is **collapsed by default** and shows: action type, its derived **title** (see
+  [actions.md](actions.md)), a short summary, enabled/disabled state. Expanding a block
+  (accordion; several may be open) reveals all its settings, including enabled toggle, Letterboxd
+  user restriction and type-specific configuration.
+- Blocks are ordered by type (Activity, Track list, Track dynamic list, Cinema program), within a
+  type by title; equal titles keep the order of creation.
+- Managers add an action by choosing a predefined type. For types with an identifying setting the
+  next step is the selector; the action is created by picking. Other types are created
+  immediately. Reorder is not required. Managers can remove an action. Viewers can expand blocks
+  but not change anything.
+- **Basic controls**, the same in every block, in one row (wrapping on narrow screens): the
+  **enabled** switch and the **Users** control, a dropdown with "All" (default) and
+  "Selected". With "Selected" a Manager ticks users from the Workspace's Letterboxd
+  users below the row. A Manager cannot untick the last one (to go back to all, switch the
+  dropdown); a selection that became empty by removing users stays empty until changed. A
+  restricted block shows the selected users in its header as overlapping profile pictures (at
+  most 3, then a "+N" circle).
+- **Dropdowns** use the browser's customizable select (`appearance: base-select`) styled with the
+  app's colours, not the system's look; browsers without support fall back to the system select.
+- **Cinema selector** (type `cinema_program`, see [actions.md](actions.md)): a modal with a single
+  search field and a "use my location" button. Results are two groups (name matches, then nearby);
+  one tap creates one action for that cinema, and the modal stays open so several can be created.
+  The block shows its cinema (picture, name, address) read-only.
+- **List selector** (type `track_list`): the modal has one field: a pasted `boxd.it` link is
+  resolved on submit, other text is searched as you type; a pick is confirmed, then the action is
+  created. The block shows its list (name, owner, number of films) read-only.
+- **Activity types** (type `activity`): checkbox section, one checkbox per option; any
+  option, also the last one, can be unchecked.
+- **Dynamic list settings** (type `track_dynamic_list`): a select for the order and a number
+  field for the limit.
+- **Track next unwatched film** and **Show rank** (types `track_list`, `track_dynamic_list`):
+  two checkboxes in the block.
 - **Compare with** (type `cinema_program`): a checkbox section in the block, one checkbox per
-  option; the last selected one cannot be unchecked.
+  option; any option, also the last one, can be unchecked.
 
 ### Admin area
 

@@ -1,5 +1,12 @@
 import { useEffect, useState } from "react";
-import { api, ApiError, type CacheKind, type CachedCinema, type CachedLetterboxdUser } from "../api";
+import {
+  api,
+  ApiError,
+  type CacheKind,
+  type CachedCinema,
+  type CachedLetterboxdList,
+  type CachedLetterboxdUser,
+} from "../api";
 import { useI18n } from "../i18n";
 import { CinemaPicture } from "./Actions";
 
@@ -207,6 +214,106 @@ function CinemasCache() {
   );
 }
 
+/** Read-only browser for the cached Letterboxd lists. */
+function ListsCache() {
+  const { t, formatDateTime } = useI18n();
+  const [q, setQ] = useState("");
+  const [query, setQuery] = useState(""); // debounced q
+  const [offset, setOffset] = useState(0);
+  const [data, setData] = useState<{ total: number; items: CachedLetterboxdList[] } | null>(null);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setQuery(q);
+      setOffset(0);
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [q]);
+
+  useEffect(() => {
+    let current = true;
+    api
+      .adminCachedLetterboxdLists(query, PAGE, offset)
+      .then((d) => current && (setData(d), setError("")))
+      .catch((e) => current && setError(e instanceof ApiError ? e.message : t("common.requestFailed")));
+    return () => {
+      current = false;
+    };
+  }, [query, offset, t]);
+
+  return (
+    <>
+      <label>
+        {t("admin.search")}
+        <input
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          placeholder={t("admin.searchListsPlaceholder")}
+          maxLength={100}
+        />
+      </label>
+      {error && <p className="error">{error}</p>}
+      {data === null ? (
+        <p className="muted">{t("common.loading")}</p>
+      ) : data.items.length === 0 ? (
+        <p className="muted">{t("admin.noEntries")}</p>
+      ) : (
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>{t("admin.colList")}</th>
+                <th>{t("admin.colId")}</th>
+                <th>{t("admin.colFetched")}</th>
+                <th>{t("admin.colWorkspaces")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.items.map((c) => (
+                <tr key={c.id}>
+                  <td>
+                    {c.name}
+                    <span className="muted">
+                      {" "}
+                      {c.owner_display_name} · {t("list.films", { count: c.film_count })}
+                    </span>
+                  </td>
+                  <td>
+                    <code>{c.id}</code>
+                  </td>
+                  <td>
+                    {formatDateTime(c.fetched_at)}
+                    {c.stale && <span className="muted"> {t("admin.stale")}</span>}
+                  </td>
+                  <td>{c.workspace_count}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {data && data.total > PAGE && (
+        <p className="row">
+          <button className="secondary" disabled={offset === 0} onClick={() => setOffset(offset - PAGE)}>
+            {t("admin.prev")}
+          </button>
+          <span className="muted">
+            {t("admin.range", { from: offset + 1, to: Math.min(offset + PAGE, data.total), total: data.total })}
+          </span>
+          <button
+            className="secondary"
+            disabled={offset + PAGE >= data.total}
+            onClick={() => setOffset(offset + PAGE)}
+          >
+            {t("admin.next")}
+          </button>
+        </p>
+      )}
+    </>
+  );
+}
+
 export default function Admin() {
   const { t, formatNumber } = useI18n();
   const [kinds, setKinds] = useState<CacheKind[] | null>(null);
@@ -252,6 +359,11 @@ export default function Admin() {
       {kind === "kinoheld-cinemas" && (
         <section className="panel">
           <CinemasCache />
+        </section>
+      )}
+      {kind === "letterboxd-lists" && (
+        <section className="panel">
+          <ListsCache />
         </section>
       )}
     </>

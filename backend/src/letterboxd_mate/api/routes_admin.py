@@ -10,6 +10,8 @@ from .schemas import (
     ERRORS,
     CachedKinoheldCinemaOut,
     CachedKinoheldCinemasOut,
+    CachedLetterboxdListOut,
+    CachedLetterboxdListsOut,
     CachedLetterboxdUserOut,
     CachedLetterboxdUsersOut,
     CacheKindOut,
@@ -100,5 +102,36 @@ async def cached_kinoheld_cinemas(
                 workspace_count=n,
             )
             for c, n in rows
+        ],
+    )
+
+
+@router.get("/cache/letterboxd-lists", response_model=CachedLetterboxdListsOut)
+async def cached_letterboxd_lists(
+    admin: AdminUser,
+    db: DB,
+    q: str = Query("", max_length=100),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+):
+    kind = service.get_kind("letterboxd-lists")
+    if kind is None:  # pragma: no cover
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Unknown cache kind")
+    total, rows = await service.list_letterboxd_lists(db, q=q, limit=limit, offset=offset)
+    now = datetime.now(UTC)
+    return CachedLetterboxdListsOut(
+        total=total,
+        items=[
+            CachedLetterboxdListOut(
+                id=x.id,
+                name=x.name,
+                owner_username=x.owner_username,
+                owner_display_name=x.owner_display_name,
+                film_count=x.film_count,
+                fetched_at=x.fetched_at,
+                stale=now - x.fetched_at >= kind.ttl,
+                workspace_count=n,
+            )
+            for x, n in rows
         ],
     )

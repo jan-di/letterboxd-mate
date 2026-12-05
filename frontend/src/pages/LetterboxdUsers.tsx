@@ -4,12 +4,27 @@ import { Plus } from "../components/icons";
 import { useBackdropClose } from "../components/useBackdropClose";
 import { useI18n } from "../i18n";
 
-function Avatar({ user }: { user: LetterboxdUser }) {
+export function Avatar({ user }: { user: LetterboxdUser }) {
   return user.avatar_url ? (
     <img className="avatar" src={user.avatar_url} alt="" loading="lazy" referrerPolicy="no-referrer" />
   ) : (
     <span className="avatar placeholder" aria-hidden>
       {user.username[0]?.toUpperCase()}
+    </span>
+  );
+}
+
+/** Overlapping profile pictures: the first `max` users and, if there are more, a "+N" circle. */
+export function AvatarStack({ users, max = 3 }: { users: LetterboxdUser[]; max?: number }) {
+  const shown = users.slice(0, max);
+  const more = users.length - shown.length;
+  return (
+    <span className="avatar-stack" title={users.map((u) => u.display_name).join(", ")}>
+      {shown.map((u) => (
+        <Avatar key={u.id} user={u} />
+      ))}
+      {more > 0 && <span className="avatar placeholder more">+{more}</span>}
+      {users.length === 0 && <span className="avatar placeholder more">0</span>}
     </span>
   );
 }
@@ -27,7 +42,13 @@ function UserLabel({ user }: { user: LetterboxdUser }) {
 }
 
 /** The workspace's Letterboxd users, plus (for managers) the assistant to add one. */
-export default function LetterboxdUsers({ workspace }: { workspace: Workspace }) {
+export default function LetterboxdUsers({
+  workspace,
+  onChange,
+}: {
+  workspace: Workspace;
+  onChange?: () => void; // after a user was added or removed
+}) {
   const { t } = useI18n();
   const id = workspace.id;
   const manager = workspace.role === "manager";
@@ -47,6 +68,7 @@ export default function LetterboxdUsers({ workspace }: { workspace: Workspace })
     try {
       await api.removeLetterboxdUser(id, u.id);
       await load();
+      onChange?.();
     } catch (e) {
       fail(e);
     }
@@ -82,7 +104,9 @@ export default function LetterboxdUsers({ workspace }: { workspace: Workspace })
           existing={new Set(users.map((u) => u.id))}
           onDone={() => {
             setAdding(false);
-            void load().catch(fail);
+            void load()
+              .then(() => onChange?.())
+              .catch(fail);
           }}
         />
       )}

@@ -11,7 +11,8 @@ async def test_startup_applies_migrations():
     async with engine.begin() as conn:
         await conn.execute(
             text(
-                "DROP TABLE IF EXISTS action_cinemas, actions, kinoheld_cinemas,"
+                "DROP TABLE IF EXISTS action_letterboxd_users, action_cinemas, actions,"
+                " kinoheld_cinemas, letterboxd_lists,"
                 " workspace_letterboxd_users, letterboxd_users,"
                 " workspace_members, workspaces, sessions, invites, users,"
                 " alembic_version CASCADE"

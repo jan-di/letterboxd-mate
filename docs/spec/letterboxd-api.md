@@ -118,6 +118,21 @@ Letterboxd data is cached per [caching.md](caching.md). In particular, **film de
 our database** and not fetched on every use; they are refetched only when too old or when hot data
 is specifically needed. Member profiles (display snapshot) are cached too, see caching.md.
 
+## Lists
+
+Needed by the [Track list](actions.md#track-list) action (list selector).
+
+- `GET /list/{id}` returns a list; the client keeps its `ListSummary` fields: id, name, number of
+  films (`filmCount`) and owner (a `MemberSummary`).
+- `GET /search?input=...&include=ListSearchItem&searchMethod=Autocomplete` searches lists; each
+  result carries `{score, list}` where `list` is a `ListSummary`.
+- `https://boxd.it/<id>`: the path **is** the list's Letterboxd id, like for members. The backend
+  checks that the id is a list (`GET /list/{id}`, 404 otherwise). `letterboxd.com/<user>/list/<slug>/`
+  links cannot be resolved through the API (the website refuses automated requests) and are not
+  accepted.
+- A list snapshot (id, name, owner username and display name, number of films) is cached per
+  [caching.md](caching.md).
+
 ## Open questions
 
 To be answered before the corresponding features are implemented:

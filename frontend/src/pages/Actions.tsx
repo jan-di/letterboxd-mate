@@ -3,28 +3,89 @@ import {
   api,
   ApiError,
   type Action,
+  type ActionChanges,
+  type ActionCreate,
   type ActionType,
+  type ActivityType,
   type Cinema,
   type CompareWith,
+  type LetterboxdUser,
+  type ListSort,
   type Workspace,
 } from "../api";
 import { useDirtySection } from "../components/Dirty";
 import { Chevron, Plus } from "../components/icons";
 import { useBackdropClose } from "../components/useBackdropClose";
-import { useI18n } from "../i18n";
+import { useI18n, type I18n } from "../i18n";
 import CinemaSelector from "./CinemaSelector";
+import { AvatarStack } from "./LetterboxdUsers";
+import ListSelector, { ListLabel } from "./ListSelector";
 
-const TYPES: ActionType[] = ["cinema_program"];
+const TYPES: ActionType[] = ["cinema_program", "activity", "track_list", "track_dynamic_list"];
 const COMPARE_WITH: CompareWith[] = ["watchlist"];
+const ACTIVITY_TYPES: ActivityType[] = ["diary", "review", "watchlist", "like", "rating"];
+const SORTS: ListSort[] = [
+  "popularity",
+  "popularity_week",
+  "popularity_month",
+  "popularity_year",
+  "rating_high",
+  "rating_low",
+  "release_latest",
+  "release_earliest",
+  "duration_longest",
+  "duration_shortest",
+  "film_name",
+];
+const MAX_LIMIT = 1000;
+
+/** Shown in this order, then by title (ties keep the order of creation). */
+const TYPE_ORDER: ActionType[] = ["activity", "track_list", "track_dynamic_list", "cinema_program"];
+
+function sortActions(actions: Action[], t: I18n["t"]): Action[] {
+  return [...actions].sort(
+    (a, b) =>
+      TYPE_ORDER.indexOf(a.type) - TYPE_ORDER.indexOf(b.type) ||
+      actionTitle(a, t).localeCompare(actionTitle(b, t)),
+  );
+}
+
+/** The title of an action, derived from its identifying setting (docs/spec/actions.md); for
+ * activity the number of activity types, taken from the draft while editing. */
+export function actionTitle(action: Action, t: I18n["t"], draftCount?: number): string {
+  switch (action.type) {
+    case "cinema_program":
+      if (action.cinema) return action.cinema.name;
+      break;
+    case "track_list":
+      if (action.list) return action.list.name;
+      break;
+    case "track_dynamic_list":
+      if (action.sort) return t("dynamic.summary", { order: t(`sort.${action.sort}`), limit: action.limit ?? "?" });
+      break;
+    case "activity": {
+      const count = (draftCount ?? action.activity_types?.length) as number;
+      return count === 1 ? t("actions.activityCountOne") : t("actions.activityCount", { count });
+    }
+  }
+  return t(`actions.type.${action.type}`);
+}
 
 /** The workspace's actions as stacked, collapsed-by-default blocks (docs/spec/ui.md). */
-export default function Actions({ workspace }: { workspace: Workspace }) {
+export default function Actions({
+  workspace,
+  usersVersion,
+}: {
+  workspace: Workspace;
+  usersVersion: number; // changes when the workspace's Letterboxd users change: reload
+}) {
   const { t } = useI18n();
   const id = workspace.id;
   const manager = workspace.role === "manager";
   const [actions, setActions] = useState<Action[] | null>(null);
+  const [users, setUsers] = useState<LetterboxdUser[]>([]);
   const [open, setOpen] = useState<Set<string>>(new Set());
-  const [choosing, setChoosing] = useState(false);
+  const [step, setStep] = useState<"type" | "cinema" | "list" | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -32,22 +93,36 @@ export default function Actions({ workspace }: { workspace: Workspace }) {
     (e: unknown) => setError(e instanceof ApiError ? e.message : t("common.requestFailed")),
     [t],
   );
+  // Removing a Letterboxd user also changes the selections of actions, so both are reloaded.
   useEffect(() => {
-    api.actions(id).then(setActions).catch(fail);
-  }, [id, fail]);
+    Promise.all([api.actions(id), api.letterboxdUsers(id)])
+      .then(([a, u]) => (setActions(a), setUsers(u)))
+      .catch(fail);
+  }, [id, usersVersion, fail]);
 
-  async function add(type: ActionType) {
+  /** Create an action. Returns an error message, or "" if it worked (selectors show it). */
+  async function create(body: ActionCreate): Promise<string> {
+    if (busy) return "";
     setError("");
     setBusy(true);
-    setChoosing(false);
     try {
-      const action = await api.createAction(id, type, t(`actions.defaultName.${type}`));
+      const action = await api.createAction(id, body);
       setActions((list) => [...(list ?? []), action]);
       setOpen((s) => new Set(s).add(action.id)); // show the new block's settings right away
+      return "";
     } catch (e) {
-      fail(e);
+      return e instanceof ApiError ? e.message : t("common.requestFailed");
     } finally {
       setBusy(false);
+    }
+  }
+
+  function pick(type: ActionType) {
+    if (type === "cinema_program") setStep("cinema");
+    else if (type === "track_list") setStep("list");
+    else {
+      setStep(null);
+      void create({ type }).then((message) => message && setError(message));
     }
   }
 
@@ -63,12 +138,27 @@ export default function Actions({ workspace }: { workspace: Workspace }) {
       <div className="title-row">
         <h2 className="disp">{t("actions.title")}</h2>
         {manager && (
-          <button disabled={busy} onClick={() => setChoosing(true)}>
+          <button disabled={busy} onClick={() => setStep("type")}>
             <Plus /> {t("actions.add")}
           </button>
         )}
       </div>
-      {choosing && <TypeChooser onPick={(x) => void add(x)} onClose={() => setChoosing(false)} />}
+      {step === "type" && <TypeChooser onPick={pick} onClose={() => setStep(null)} />}
+      {step === "cinema" && (
+        <CinemaSelector
+          workspaceId={id}
+          selected={new Set(actions?.flatMap((a) => (a.cinema ? [a.cinema.id] : [])))}
+          onAdd={(c) => create({ type: "cinema_program", cinema_id: c.id })}
+          onClose={() => setStep(null)}
+        />
+      )}
+      {step === "list" && (
+        <ListSelector
+          workspaceId={id}
+          onSelect={(l) => create({ type: "track_list", list_id: l.id })}
+          onClose={() => setStep(null)}
+        />
+      )}
       {error && (
         <p className="error" role="alert">
           {error}
@@ -76,11 +166,12 @@ export default function Actions({ workspace }: { workspace: Workspace }) {
       )}
       {actions?.length === 0 && <p className="muted">{t("actions.empty")}</p>}
       <div className="action-list">
-        {actions?.map((a) => (
+        {sortActions(actions ?? [], t).map((a) => (
           <ActionBlock
             key={a.id}
             workspaceId={id}
             action={a}
+            users={users}
             manager={manager}
             open={open.has(a.id)}
             onToggle={() => toggle(a.id)}
@@ -129,24 +220,79 @@ function TypeChooser({ onPick, onClose }: { onPick: (t: ActionType) => void; onC
 
 /** The editable part of an action: what the block's inputs show until it is saved. */
 interface Draft {
-  name: string;
   enabled: boolean;
+  user_ids: string[] | null; // null: all users of the workspace
   compare_with: CompareWith[];
-  cinemas: Cinema[];
+  activity_types: ActivityType[];
+  track_next_unwatched: boolean;
+  show_rank: boolean;
+  sort: ListSort;
+  limit: string; // as typed; validated on save
 }
 
 const draftOf = (a: Action): Draft => ({
-  name: a.name,
   enabled: a.enabled,
-  compare_with: a.compare_with,
-  cinemas: a.cinemas,
+  user_ids: a.letterboxd_users?.map((u) => u.id) ?? null,
+  compare_with: a.compare_with ?? [],
+  activity_types: a.activity_types ?? [],
+  track_next_unwatched: a.track_next_unwatched ?? false,
+  show_rank: a.show_rank ?? false,
+  sort: a.sort ?? "popularity",
+  limit: String(a.limit ?? ""),
 });
-const byName = (a: Cinema, b: Cinema) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id);
 const sameSet = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x));
+
+/** Which settings of the draft differ from the stored action (only those of the action's type). */
+function changesOf(action: Action, draft: Draft): Record<string, boolean> {
+  const stored = action.letterboxd_users?.map((u) => u.id) ?? null;
+  const c: Record<string, boolean> = {
+    enabled: draft.enabled !== action.enabled,
+    users: (draft.user_ids === null) !== (stored === null) || (!!draft.user_ids && !sameSet(draft.user_ids, stored ?? [])),
+  };
+  switch (action.type) {
+    case "cinema_program":
+      c.compare_with = !sameSet(draft.compare_with, action.compare_with ?? []);
+      break;
+    case "activity":
+      c.activity_types = !sameSet(draft.activity_types, action.activity_types ?? []);
+      break;
+    case "track_dynamic_list":
+      c.sort = draft.sort !== action.sort;
+      c.limit = draft.limit.trim() !== String(action.limit);
+      break;
+  }
+  if (action.type === "track_list" || action.type === "track_dynamic_list") {
+    c.track_next_unwatched = draft.track_next_unwatched !== action.track_next_unwatched;
+    c.show_rank = draft.show_rank !== action.show_rank;
+  }
+  return c;
+}
+
+/** The request body for what differs; throws a readable message if the draft is invalid. */
+function requestOf(draft: Draft, changes: Record<string, boolean>, userIds: string[] | null): ActionChanges {
+  const body: ActionChanges = {};
+  if (changes.enabled) body.enabled = draft.enabled;
+  if (changes.users) body.letterboxd_user_ids = userIds;
+  if (changes.compare_with) body.compare_with = draft.compare_with;
+  if (changes.activity_types) body.activity_types = draft.activity_types;
+  if (changes.track_next_unwatched) body.track_next_unwatched = draft.track_next_unwatched;
+  if (changes.show_rank) body.show_rank = draft.show_rank;
+  if (changes.sort) body.sort = draft.sort;
+  if (changes.limit) {
+    const n = Number(draft.limit);
+    if (!/^\d+$/.test(draft.limit.trim()) || n < 1 || n > MAX_LIMIT) throw new LimitError();
+    body.limit = n;
+  }
+  return body;
+}
+
+class LimitError extends Error {}
+class NoUsersError extends Error {}
 
 function ActionBlock({
   workspaceId,
   action,
+  users,
   manager,
   open,
   onToggle,
@@ -155,6 +301,7 @@ function ActionBlock({
 }: {
   workspaceId: string;
   action: Action;
+  users: LetterboxdUser[]; // the workspace's Letterboxd users
   manager: boolean;
   open: boolean;
   onToggle: () => void;
@@ -163,40 +310,43 @@ function ActionBlock({
 }) {
   const { t } = useI18n();
   const [draft, setDraft] = useState<Draft>(() => draftOf(action));
-  const [selecting, setSelecting] = useState(false);
   const [error, setError] = useState("");
   const bodyId = `action-${action.id}`;
 
-  const draftIds = draft.cinemas.map((c) => c.id);
-  const changes = {
-    name: draft.name.trim() !== action.name,
-    enabled: draft.enabled !== action.enabled,
-    compare_with: !sameSet(draft.compare_with, action.compare_with),
-    cinemas: !sameSet(
-      draftIds,
-      action.cinemas.map((c) => c.id),
-    ),
-  };
+  // Users removed from the workspace meanwhile are not part of a selection any more.
+  const userIds = draft.user_ids && draft.user_ids.filter((x) => users.some((u) => u.id === x));
+  const changes = changesOf(action, draft);
   const dirty = Object.values(changes).some(Boolean);
+
+  // A reload (e.g. after a Letterboxd user was removed) updates blocks without unsaved edits.
+  const dirtyNow = useRef(dirty);
+  dirtyNow.current = dirty;
+  useEffect(() => {
+    if (!dirtyNow.current) setDraft(draftOf(action));
+  }, [action]);
 
   useDirtySection(`action:${action.id}`, {
     dirty,
     reset: () => setDraft(draftOf(action)),
     save: async () => {
       // One request with only what differs; the server answers with the action as stored.
-      const next = await api.updateAction(workspaceId, action.id, {
-        ...(changes.name && { name: draft.name }),
-        ...(changes.enabled && { enabled: draft.enabled }),
-        ...(changes.compare_with && { compare_with: draft.compare_with }),
-        ...(changes.cinemas && { cinema_ids: draftIds }),
-      });
+      let body: ActionChanges;
+      try {
+        if (changes.users && userIds?.length === 0) throw new NoUsersError();
+        body = requestOf(draft, changes, userIds);
+      } catch (e) {
+        if (e instanceof LimitError) throw new Error(t("dynamic.limitInvalid", { max: MAX_LIMIT }));
+        if (e instanceof NoUsersError) throw new Error(t("users.atLeastOne"));
+        throw e;
+      }
+      const next = await api.updateAction(workspaceId, action.id, body);
       onChange(next);
       setDraft(draftOf(next));
     },
   });
 
   async function remove() {
-    if (!confirm(t("actions.deleteConfirm", { name: action.name }))) return;
+    if (!confirm(t("actions.deleteConfirm", { name: title }))) return;
     setError("");
     try {
       await api.deleteAction(workspaceId, action.id);
@@ -206,27 +356,40 @@ function ActionBlock({
     }
   }
 
-  const count = draft.cinemas.length;
-  const shownName = draft.name.trim() || action.name;
+  const title = actionTitle(action, t, draft.activity_types.length);
+  const kind = t(`actions.type.${action.type}`);
+  const set = (patch: Partial<Draft>) => setDraft((d) => ({ ...d, ...patch }));
+
+  let summary = "";
+  switch (action.type) {
+    case "cinema_program":
+      summary = action.cinema?.city ?? "";
+      break;
+    case "track_list":
+      summary = action.list ? t("list.films", { count: action.list.film_count }) : "";
+      break;
+  }
 
   return (
-    <article className={`action-block${draft.enabled ? "" : " off"}`}>
+    <article className={`action-block${open ? " open" : ""}${draft.enabled ? "" : " off"}`}>
       <button
         className="action-head"
         aria-expanded={open}
         aria-controls={bodyId}
-        aria-label={t("actions.expand", { name: shownName })}
+        aria-label={t("actions.expand", { name: title })}
         onClick={onToggle}
       >
         <Chevron className="chev" />
         <span className="action-title">
-          <span className="kind">{t(`actions.type.${action.type}`)}</span>
-          <span className="action-name">{shownName}</span>
+          <span className="kind">{kind}</span>
+          {(title !== kind || summary) && (
+            <span className="action-line">
+              {title !== kind && <span className="action-name">{title}</span>}
+              <span className="action-summary muted">{summary}</span>
+            </span>
+          )}
         </span>
-        <span className="action-summary muted">
-          {count === 1 ? t("actions.cinemaCountOne") : t("actions.cinemaCount", { count })}
-        </span>
-        {dirty && <span className="tag unsaved">{t("dirty.marker")}</span>}
+        {userIds && <AvatarStack users={users.filter((u) => userIds.includes(u.id))} />}
         <span className={`tag state${draft.enabled ? " on" : ""}`}>
           {draft.enabled ? t("actions.enabled") : t("actions.disabled")}
         </span>
@@ -234,80 +397,119 @@ function ActionBlock({
 
       {open && (
         <div className="action-body" id={bodyId}>
-          {manager && (
-            <input
-              value={draft.name}
-              onChange={(e) => setDraft({ ...draft, name: e.target.value })}
-              maxLength={80}
-              required
-              aria-label={t("actions.name")}
+          <div className="basic-row">
+            <label className="switch">
+              <input
+                type="checkbox"
+                role="switch"
+                checked={draft.enabled}
+                disabled={!manager}
+                onChange={(e) => set({ enabled: e.target.checked })}
+              />
+              <span>{t("actions.enabled")}</span>
+            </label>
+            <UsersMode
+              users={users}
+              value={userIds}
+              disabled={!manager}
+              onChange={(user_ids) => set({ user_ids })}
+            />
+          </div>
+          {userIds && (
+            <UsersList users={users} value={userIds} disabled={!manager} onChange={(user_ids) => set({ user_ids })} />
+          )}
+
+          {action.type === "cinema_program" && (
+            <>
+              <CheckSet
+                legend={t("compare.title")}
+                options={COMPARE_WITH}
+                label={(o) => t(`compare.${o}`)}
+                value={draft.compare_with}
+                disabled={!manager}
+                onChange={(compare_with) => set({ compare_with })}
+              />
+              {action.cinema && (
+                <div className="stack">
+                  <h3 className="label">{t("cinemas.title")}</h3>
+                  <CinemaLabel cinema={action.cinema} />
+                </div>
+              )}
+            </>
+          )}
+
+          {action.type === "activity" && (
+            <CheckSet
+              legend={t("activity.title")}
+              options={ACTIVITY_TYPES}
+              label={(o) => t(`activity.${o}`)}
+              value={draft.activity_types}
+              disabled={!manager}
+              onChange={(activity_types) => set({ activity_types })}
             />
           )}
 
-          <label className="switch">
-            <input
-              type="checkbox"
-              role="switch"
-              checked={draft.enabled}
-              disabled={!manager}
-              onChange={(e) => setDraft({ ...draft, enabled: e.target.checked })}
-            />
-            <span>{t("actions.enabled")}</span>
-          </label>
-
-          <fieldset className="stack compare">
-            <legend className="label">{t("compare.title")}</legend>
-            {COMPARE_WITH.map((option) => {
-              const checked = draft.compare_with.includes(option);
-              const last = checked && draft.compare_with.length === 1; // at least one must stay
-              return (
-                <label key={option} className="check">
-                  <input
-                    type="checkbox"
-                    checked={checked}
-                    disabled={!manager || last}
-                    onChange={(e) =>
-                      setDraft({
-                        ...draft,
-                        compare_with: COMPARE_WITH.filter((o) =>
-                          o === option ? e.target.checked : draft.compare_with.includes(o),
-                        ),
-                      })
-                    }
-                  />
-                  <span>{t(`compare.${option}`)}</span>
-                </label>
-              );
-            })}
-          </fieldset>
-
-          <div className="stack">
-            <div className="title-row">
-              <h3 className="label">{t("cinemas.title")}</h3>
-              {manager && (
-                <button className="secondary" onClick={() => setSelecting(true)}>
-                  <Plus /> {t("cinemas.add")}
-                </button>
-              )}
+          {action.type === "track_list" && action.list && (
+            <div className="stack">
+              <h3 className="label">{t("list.title")}</h3>
+              <ListLabel list={action.list} />
             </div>
-            {count === 0 && <p className="muted">{t("cinemas.none")}</p>}
-            <ul className="list">
-              {draft.cinemas.map((c) => (
-                <li key={c.id}>
-                  <CinemaLabel cinema={c} />
-                  {manager && (
-                    <button
-                      className="secondary"
-                      aria-label={t("cinemas.remove", { name: c.name })}
-                      onClick={() => setDraft({ ...draft, cinemas: draft.cinemas.filter((x) => x.id !== c.id) })}
-                    >
-                      {t("common.remove")}
-                    </button>
-                  )}
-                </li>
-              ))}
-            </ul>
-          </div>
+          )}
+
+          {action.type === "track_dynamic_list" && (
+            <div className="stack dynamic">
+              <label>
+                {t("dynamic.order")}
+                <select
+                  value={draft.sort}
+                  disabled={!manager}
+                  onChange={(e) => set({ sort: e.target.value as ListSort })}
+                >
+                  {SORTS.map((o) => (
+                    <option key={o} value={o}>
+                      {t(`sort.${o}`)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                {t("dynamic.limit")}
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  max={MAX_LIMIT}
+                  value={draft.limit}
+                  disabled={!manager}
+                  onChange={(e) => set({ limit: e.target.value })}
+                />
+                <span className="muted">{t("dynamic.limitHelp", { max: MAX_LIMIT })}</span>
+              </label>
+            </div>
+          )}
+
+          {(action.type === "track_list" || action.type === "track_dynamic_list") && (
+            <div className="stack">
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={draft.track_next_unwatched}
+                  disabled={!manager}
+                  onChange={(e) => set({ track_next_unwatched: e.target.checked })}
+                />
+                <span>{t("track.nextUnwatched")}</span>
+              </label>
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={draft.show_rank}
+                  disabled={!manager}
+                  onChange={(e) => set({ show_rank: e.target.checked })}
+                />
+                <span>{t("track.showRank")}</span>
+              </label>
+            </div>
+          )}
 
           <p className="muted">{t("actions.notRunning")}</p>
           {error && (
@@ -316,7 +518,7 @@ function ActionBlock({
             </p>
           )}
           {manager && (
-            <div>
+            <div className="end">
               <button className="danger" onClick={() => void remove()}>
                 {t("actions.delete")}
               </button>
@@ -325,17 +527,113 @@ function ActionBlock({
         </div>
       )}
 
-      {selecting && (
-        <CinemaSelector
-          workspaceId={workspaceId}
-          selected={new Set(draftIds)}
-          onAdd={(c) =>
-            setDraft((d) => ({ ...d, cinemas: [...d.cinemas, c].sort(byName) }))
-          }
-          onClose={() => setSelecting(false)}
-        />
-      )}
     </article>
+  );
+}
+
+/** Basic control of every action: all Letterboxd users of the workspace, or only some of them. */
+function UsersMode({
+  users,
+  value,
+  disabled,
+  onChange,
+}: {
+  users: LetterboxdUser[];
+  value: string[] | null;
+  disabled: boolean;
+  onChange: (ids: string[] | null) => void;
+}) {
+  const { t } = useI18n();
+  return (
+    <label className="inline-field">
+      <span>{t("users.title")}</span>
+      <select
+        value={value === null ? "all" : "selected"}
+        disabled={disabled}
+        onChange={(e) => onChange(e.target.value === "all" ? null : users.map((u) => u.id))}
+      >
+        <option value="all">{t("users.all")}</option>
+        <option value="selected" disabled={users.length === 0}>
+          {t("users.selected")}
+        </option>
+      </select>
+    </label>
+  );
+}
+
+/** The users an action is restricted to; at least one must stay selected. */
+function UsersList({
+  users,
+  value,
+  disabled,
+  onChange,
+}: {
+  users: LetterboxdUser[];
+  value: string[];
+  disabled: boolean;
+  onChange: (ids: string[]) => void;
+}) {
+  return (
+    <ul className="list sub">
+      {users.map((u) => {
+        const checked = value.includes(u.id);
+        return (
+          <li key={u.id}>
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={checked}
+                disabled={disabled || (checked && value.length === 1)}
+                onChange={(e) =>
+                  onChange(users.filter((x) => (x.id === u.id ? e.target.checked : value.includes(x.id))).map((x) => x.id))
+                }
+              />
+              <span>
+                {u.display_name}
+                <span className="muted"> @{u.username}</span>
+              </span>
+            </label>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/** A group of checkboxes (any may be unchecked); the value keeps option order. */
+function CheckSet<T extends string>({
+  legend,
+  options,
+  label,
+  value,
+  disabled,
+  onChange,
+}: {
+  legend: string;
+  options: readonly T[];
+  label: (option: T) => string;
+  value: T[];
+  disabled: boolean;
+  onChange: (value: T[]) => void;
+}) {
+  return (
+    <fieldset className="stack compare">
+      <legend className="label">{legend}</legend>
+      {options.map((option) => {
+        const checked = value.includes(option);
+        return (
+          <label key={option} className="check">
+            <input
+              type="checkbox"
+              checked={checked}
+              disabled={disabled}
+              onChange={(e) => onChange(options.filter((o) => (o === option ? e.target.checked : value.includes(o))))}
+            />
+            <span>{label(option)}</span>
+          </label>
+        );
+      })}
+    </fieldset>
   );
 }
 

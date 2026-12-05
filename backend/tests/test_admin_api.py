@@ -60,6 +60,12 @@ async def test_cache_kinds(app, db):
             "count": 0,
             "ttl_seconds": 30 * 86400,
         },
+        {
+            "kind": "letterboxd-lists",
+            "label": "Letterboxd lists",
+            "count": 0,
+            "ttl_seconds": 86400,
+        },
     ]
 
 

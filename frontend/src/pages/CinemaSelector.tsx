@@ -12,8 +12,8 @@ type Origin = { name: string; latitude: number; longitude: number };
 /**
  * Modal with one search field. Results: cinemas whose name matches, then cinemas near the
  * first place that matches the text (city or postcode), or near the browser's location.
- * The modal stays open so several cinemas can be added; `onAdd` only changes the draft of the
- * action (nothing is saved until the page's "Save changes").
+ * Picking a cinema creates an action for it (`onAdd`); the modal stays open so several can be
+ * created, and `selected` marks the cinemas that already have an action.
  */
 export default function CinemaSelector({
   workspaceId,
@@ -23,7 +23,7 @@ export default function CinemaSelector({
 }: {
   workspaceId: string;
   selected: Set<string>;
-  onAdd: (c: Cinema) => void;
+  onAdd: (c: Cinema) => Promise<string>; // an error message, or "" if the action was created
   onClose: () => void;
 }) {
   const { t } = useI18n();
@@ -118,9 +118,7 @@ export default function CinemaSelector({
       {selected.has(c.id) ? (
         <span className="tag">{t("cinemas.added")}</span>
       ) : (
-        <button onClick={() => onAdd(c)}>
-          {t("common.add")}
-        </button>
+        <button onClick={() => void onAdd(c).then(setError)}>{t("common.add")}</button>
       )}
     </li>
   );

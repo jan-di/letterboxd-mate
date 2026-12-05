@@ -19,19 +19,59 @@ from ..kinoheld import (
     Location,
     Place,
 )
-from ..models import Action, ActionCinema, KinoheldCinema, Workspace
+from ..letterboxd import LetterboxdClient
+from ..models import (
+    Action,
+    ActionLetterboxdUser,
+    KinoheldCinema,
+    LetterboxdList,
+    LetterboxdUser,
+    Workspace,
+    WorkspaceLetterboxdUser,
+)
+from . import letterboxd_lists
 
 CINEMA_TTL = timedelta(days=30)
 MIN_QUERY_LENGTH = 2
 MAX_RADIUS_KM = 100
-MAX_CINEMAS = 100  # per action
 PLACE_CANDIDATES = 30  # fetched from Kinoheld, which returns them in no useful order
 PLACE_RESULTS = 8  # returned after ranking
 
 CINEMA_PROGRAM = "cinema_program"
-ACTION_TYPES = (CINEMA_PROGRAM,)
-# What a cinema program can be compared with. At least one must be selected.
+ACTIVITY = "activity"
+TRACK_LIST = "track_list"
+TRACK_DYNAMIC_LIST = "track_dynamic_list"
+ACTION_TYPES = (CINEMA_PROGRAM, ACTIVITY, TRACK_LIST, TRACK_DYNAMIC_LIST)
+# What a cinema program can be compared with. May be none.
 COMPARE_WITH = ("watchlist",)
+# Which activity an `activity` action announces, in canonical order. May be none.
+ACTIVITY_TYPES = ("diary", "review", "watchlist", "like", "rating")
+# Orders of a dynamic list: our id -> Letterboxd API `sort` value.
+SORTS = {
+    "film_name": "FilmName",
+    "release_latest": "ReleaseDateLatestFirst",
+    "release_earliest": "ReleaseDateEarliestFirst",
+    "rating_high": "AverageRatingHighToLow",
+    "rating_low": "AverageRatingLowToHigh",
+    "duration_longest": "FilmDurationLongestFirst",
+    "duration_shortest": "FilmDurationShortestFirst",
+    "popularity": "FilmPopularity",
+    "popularity_week": "FilmPopularityThisWeek",
+    "popularity_month": "FilmPopularityThisMonth",
+    "popularity_year": "FilmPopularityThisYear",
+}
+DEFAULT_SORT = "popularity"
+DEFAULT_LIMIT = 100
+MAX_LIMIT = 1000
+
+# Settings that can be changed after creation, per type (everything else must stay unset).
+# The identifying settings (cinema, list) are chosen at creation and never change.
+_FIELDS = {
+    CINEMA_PROGRAM: {"compare_with"},
+    ACTIVITY: {"activity_types"},
+    TRACK_LIST: {"track_next_unwatched", "show_rank"},
+    TRACK_DYNAMIC_LIST: {"sort", "limit", "track_next_unwatched", "show_rank"},
+}
 
 _CINEMA_ID = re.compile(r"[A-Za-z0-9_-]{1,32}")
 
@@ -50,13 +90,6 @@ class InvalidInput(ActionError):
 
 def _now() -> datetime:
     return datetime.now(UTC)
-
-
-def normalize_name(name: str) -> str:
-    name = name.strip()
-    if not 1 <= len(name) <= 80:
-        raise InvalidInput("Name must be 1-80 characters.")
-    return name
 
 
 # --- cinema selector (live search, nothing is cached here) ------------------------------
@@ -185,33 +218,91 @@ async def ensure_cinemas(
 # --- actions -----------------------------------------------------------------------------
 
 
-async def cinemas_of(
-    db: AsyncSession, action_ids: list[uuid.UUID]
-) -> dict[uuid.UUID, list[KinoheldCinema]]:
-    result: dict[uuid.UUID, list[KinoheldCinema]] = {a: [] for a in action_ids}
+async def cinema_of(db: AsyncSession, action: Action) -> KinoheldCinema | None:
+    """The cinema of a `cinema_program` action."""
+    return await db.get(KinoheldCinema, action.cinema_id) if action.cinema_id else None
+
+
+async def list_of(db: AsyncSession, action: Action) -> LetterboxdList | None:
+    """The list of a `track_list` action."""
+    return await db.get(LetterboxdList, action.list_id) if action.list_id else None
+
+
+async def users_of(
+    db: AsyncSession, actions: list[Action]
+) -> dict[uuid.UUID, list[LetterboxdUser]]:
+    """The Letterboxd users restricted actions are restricted to (possibly none). Actions that
+    use all users are absent."""
+    result: dict[uuid.UUID, list[LetterboxdUser]] = {
+        a.id: [] for a in actions if a.users_restricted
+    }
+    action_ids = list(result)
     rows = await db.execute(
-        select(ActionCinema.action_id, KinoheldCinema)
-        .join(KinoheldCinema, KinoheldCinema.id == ActionCinema.cinema_id)
-        .where(ActionCinema.action_id.in_(action_ids))
-        .order_by(KinoheldCinema.name, KinoheldCinema.id)
+        select(ActionLetterboxdUser.action_id, LetterboxdUser)
+        .join(LetterboxdUser, LetterboxdUser.id == ActionLetterboxdUser.letterboxd_id)
+        .where(ActionLetterboxdUser.action_id.in_(action_ids))
+        .order_by(LetterboxdUser.username, LetterboxdUser.id)
     )
-    for action_id, cinema in rows:
-        result[action_id].append(cinema)
+    for action_id, user in rows:
+        result[action_id].append(user)
     return result
 
 
-async def list_actions(
-    db: AsyncSession, workspace: Workspace
-) -> list[tuple[Action, list[KinoheldCinema]]]:
-    actions = list(
+async def set_users(db: AsyncSession, action: Action, ids: list[str] | None) -> None:
+    """Restrict the action to these users of its workspace, or to all of them with None."""
+    if ids is None:
+        action.users_restricted = False
+        await db.execute(
+            delete(ActionLetterboxdUser).where(ActionLetterboxdUser.action_id == action.id)
+        )
+        return
+    ids = list(dict.fromkeys(ids))
+    if not ids:
+        raise InvalidInput("Select at least one Letterboxd user, or use all of them.")
+    in_workspace = set(
+        await db.scalars(
+            select(WorkspaceLetterboxdUser.letterboxd_id).where(
+                WorkspaceLetterboxdUser.workspace_id == action.workspace_id,
+                WorkspaceLetterboxdUser.letterboxd_id.in_(ids),
+            )
+        )
+    )
+    if any(i not in in_workspace for i in ids):
+        raise InvalidInput("That Letterboxd user is not in this workspace.")
+    action.users_restricted = True
+    await db.execute(
+        delete(ActionLetterboxdUser).where(
+            ActionLetterboxdUser.action_id == action.id,
+            ActionLetterboxdUser.letterboxd_id.not_in(ids),
+        )
+    )
+    current = set(
+        await db.scalars(
+            select(ActionLetterboxdUser.letterboxd_id).where(
+                ActionLetterboxdUser.action_id == action.id
+            )
+        )
+    )
+    for i in ids:
+        if i not in current:
+            db.add(ActionLetterboxdUser(action_id=action.id, letterboxd_id=i))
+
+
+class Unset:
+    """Marks a setting that was not given, as opposed to None (which means "all users")."""
+
+
+UNSET = Unset()
+
+
+async def list_actions(db: AsyncSession, workspace: Workspace) -> list[Action]:
+    return list(
         await db.scalars(
             select(Action)
             .where(Action.workspace_id == workspace.id)
             .order_by(Action.created_at, Action.id)
         )
     )
-    cinemas = await cinemas_of(db, [a.id for a in actions])
-    return [(a, cinemas[a.id]) for a in actions]
 
 
 async def get_action(db: AsyncSession, workspace: Workspace, action_id: uuid.UUID) -> Action:
@@ -223,10 +314,50 @@ async def get_action(db: AsyncSession, workspace: Workspace, action_id: uuid.UUI
     return action
 
 
-async def create_action(db: AsyncSession, workspace: Workspace, type_: str, name: str) -> Action:
+async def create_action(
+    db: AsyncSession,
+    workspace: Workspace,
+    type_: str,
+    *,
+    cinema_id: str | None = None,
+    list_id: str | None = None,
+    kinoheld: KinoheldClient | None = None,
+    letterboxd: LetterboxdClient | None = None,
+) -> Action:
+    """Add an action. The identifying setting of the type (cinema, list) is required, any other
+    type must not get one."""
     if type_ not in ACTION_TYPES:
         raise InvalidInput("Unknown action type.")
-    action = Action(workspace_id=workspace.id, type=type_, name=normalize_name(name), enabled=True)
+    if (cinema_id is not None) != (type_ == CINEMA_PROGRAM) or (list_id is not None) != (
+        type_ == TRACK_LIST
+    ):
+        raise InvalidInput(
+            "A cinema program needs a cinema and a track list needs a list; "
+            "other actions have neither."
+        )
+    action = Action(workspace_id=workspace.id, type=type_, enabled=True)
+    # New actions start with all options (docs/spec/actions.md).
+    if type_ == CINEMA_PROGRAM:
+        assert cinema_id is not None and kinoheld is not None
+        if not _CINEMA_ID.fullmatch(cinema_id):
+            raise InvalidInput("Invalid cinema id.")
+        # Adding is a deliberate act, so take current venue data (caching.md: hot data).
+        await ensure_cinemas(db, kinoheld, [cinema_id], fresh=True)
+        action.cinema_id = cinema_id
+        action.compare_with = list(COMPARE_WITH)
+    elif type_ == ACTIVITY:
+        action.activity_types = list(ACTIVITY_TYPES)
+    else:
+        if type_ == TRACK_LIST:
+            assert list_id is not None and letterboxd is not None
+            action.list_id = (
+                await letterboxd_lists.get_list(db, letterboxd, list_id, fresh=True)
+            ).id
+        action.track_next_unwatched = True
+        action.show_rank = True
+        if type_ == TRACK_DYNAMIC_LIST:
+            action.sort = DEFAULT_SORT
+            action.list_limit = DEFAULT_LIMIT
     db.add(action)
     await db.flush()
     return action
@@ -234,47 +365,58 @@ async def create_action(db: AsyncSession, workspace: Workspace, type_: str, name
 
 async def update_action(
     db: AsyncSession,
-    client: KinoheldClient | None,
     action: Action,
     *,
-    name: str | None = None,
     enabled: bool | None = None,
-    cinema_ids: list[str] | None = None,
     compare_with: list[str] | None = None,
+    activity_types: list[str] | None = None,
+    track_next_unwatched: bool | None = None,
+    show_rank: bool | None = None,
+    sort: str | None = None,
+    limit: int | None = None,
+    letterboxd_user_ids: list[str] | None | Unset = UNSET,
 ) -> None:
-    """Change the given fields; `cinema_ids` replaces the whole cinema list."""
-    if name is not None:
-        action.name = normalize_name(name)
+    """Change the given fields; fields that do not belong to the action's type are rejected."""
+    given = {
+        k
+        for k, v in {
+            "compare_with": compare_with,
+            "activity_types": activity_types,
+            "track_next_unwatched": track_next_unwatched,
+            "show_rank": show_rank,
+            "sort": sort,
+            "limit": limit,
+        }.items()
+        if v is not None
+    }
+    if given - _FIELDS[action.type]:
+        raise InvalidInput("That setting does not exist for this type of action.")
     if enabled is not None:
         action.enabled = enabled
+    if not isinstance(letterboxd_user_ids, Unset):
+        await set_users(db, action, letterboxd_user_ids)
     if compare_with is not None:
         chosen = list(dict.fromkeys(compare_with))
-        if not chosen or not all(c in COMPARE_WITH for c in chosen):
-            raise InvalidInput("Choose at least one valid thing to compare with.")
+        if not all(c in COMPARE_WITH for c in chosen):
+            raise InvalidInput("Unknown thing to compare with.")
         action.compare_with = [c for c in COMPARE_WITH if c in chosen]  # canonical order
-    if cinema_ids is not None:
-        ids = list(dict.fromkeys(cinema_ids))  # de-duplicated, order kept
-        if len(ids) > MAX_CINEMAS:
-            raise InvalidInput(f"At most {MAX_CINEMAS} cinemas per action.")
-        if not all(_CINEMA_ID.fullmatch(i) for i in ids):
-            raise InvalidInput("Invalid cinema id.")
-        current = set(
-            await db.scalars(
-                select(ActionCinema.cinema_id).where(ActionCinema.action_id == action.id)
-            )
-        )
-        added = [i for i in ids if i not in current]
-        if added:
-            assert client is not None
-            # Adding is a deliberate act, so take current venue data (caching.md: hot data).
-            await ensure_cinemas(db, client, added, fresh=True)
-        await db.execute(
-            delete(ActionCinema).where(
-                ActionCinema.action_id == action.id, ActionCinema.cinema_id.not_in(ids)
-            )
-        )
-        for i in added:
-            db.add(ActionCinema(action_id=action.id, cinema_id=i))
+    if activity_types is not None:
+        chosen = list(dict.fromkeys(activity_types))
+        if not all(c in ACTIVITY_TYPES for c in chosen):
+            raise InvalidInput("Unknown type of activity.")
+        action.activity_types = [c for c in ACTIVITY_TYPES if c in chosen]  # canonical order
+    if track_next_unwatched is not None:
+        action.track_next_unwatched = track_next_unwatched
+    if show_rank is not None:
+        action.show_rank = show_rank
+    if sort is not None:
+        if sort not in SORTS:
+            raise InvalidInput("Unknown order.")
+        action.sort = sort
+    if limit is not None:
+        if not 1 <= limit <= MAX_LIMIT:
+            raise InvalidInput(f"The limit must be 1-{MAX_LIMIT}.")
+        action.list_limit = limit
     await db.flush()
 
 

@@ -68,65 +68,63 @@ def base(ws, path=""):
     return f"/api/workspaces/{ws['id']}{path}"
 
 
-async def make_action(c, ws, name="Berlin cinemas"):
-    r = await c.post(base(ws, "/actions"), json={"type": "cinema_program", "name": name})
+async def make_action(c, ws, cinema_id="670"):
+    r = await c.post(base(ws, "/actions"), json={"type": "cinema_program", "cinema_id": cinema_id})
     assert r.status_code == 201, r.text
     return r.json()
 
 
-async def test_action_lifecycle_and_cinema_list(app, db, fake):
+async def test_action_lifecycle(app, db, fake):
     alice = await login(app, db, "alice")
     ws = await make_workspace(alice)
     assert (await alice.get(base(ws, "/actions"))).json() == []
 
-    a = await make_action(alice, ws, "  Berlin cinemas ")
-    assert a["name"] == "Berlin cinemas" and a["enabled"] is True and a["cinemas"] == []
-    assert a["compare_with"] == ["watchlist"]
+    a = await make_action(alice, ws)
+    assert a["enabled"] is True and a["compare_with"] == ["watchlist"]
+    assert "name" not in a and "cinemas" not in a
+    assert a["cinema"]["name"] == "Babylon" and a["cinema"]["image_url"] == "https://img/670.png"
+    assert fake.calls == [("get", ("670",))]
 
-    r = await alice.patch(
-        base(ws, f"/actions/{a['id']}"), json={"cinema_ids": ["670", "60", "670"]}
-    )
-    assert r.status_code == 200, r.text
-    assert [c["name"] for c in r.json()["cinemas"]] == ["Babylon", "Babylon Kino"]  # sorted by name
-    assert fake.calls == [("get", ("670", "60"))]
-    assert r.json()["cinemas"][0]["image_url"] == "https://img/670.png"
+    b = await make_action(alice, ws, "59")  # one action per cinema; the same cinema may repeat
+    await make_action(alice, ws, "59")
+    assert [x["cinema"]["id"] for x in (await alice.get(base(ws, "/actions"))).json()] == [
+        "670",
+        "59",
+        "59",
+    ]
 
-    # Replacing the list keeps what is cached and only fetches what is new.
-    fake.calls.clear()
-    r = await alice.patch(base(ws, f"/actions/{a['id']}"), json={"cinema_ids": ["60", "59"]})
-    assert [c["id"] for c in r.json()["cinemas"]] == ["60", "59"]
-    assert fake.calls == [("get", ("59",))]
-
-    r = await alice.patch(base(ws, f"/actions/{a['id']}"), json={"enabled": False, "name": "Off"})
-    assert (r.json()["enabled"], r.json()["name"], len(r.json()["cinemas"])) == (False, "Off", 2)
-
-    r = await alice.patch(base(ws, f"/actions/{a['id']}"), json={"cinema_ids": []})
-    assert r.json()["cinemas"] == []
-    assert [x["id"] for x in (await alice.get(base(ws, "/actions"))).json()] == [a["id"]]
+    r = await alice.patch(base(ws, f"/actions/{b['id']}"), json={"enabled": False})
+    assert r.status_code == 200 and r.json()["enabled"] is False
+    assert r.json()["cinema"]["id"] == "59"
 
     assert (await alice.delete(base(ws, f"/actions/{a['id']}"))).status_code == 204
-    assert (await alice.get(base(ws, "/actions"))).json() == []
+    assert len((await alice.get(base(ws, "/actions"))).json()) == 2
     assert (await alice.delete(base(ws, f"/actions/{a['id']}"))).status_code == 404
 
 
-async def test_action_validation(app, db, fake):
+async def test_identifying_setting_is_required_and_fixed(app, db, fake):
     alice = await login(app, db, "alice")
     ws = await make_workspace(alice)
-    for bad in (
-        {"type": "nope", "name": "x"},
-        {"type": "cinema_program", "name": ""},
-        {"type": "cinema_program"},
+    post = lambda body: alice.post(base(ws, "/actions"), json=body)  # noqa: E731
+    for bad, code in (
+        ({"type": "nope"}, 422),
+        ({"type": "cinema_program"}, 422),
+        ({"type": "cinema_program", "cinema_id": "a b"}, 422),
+        ({"type": "cinema_program", "cinema_id": "404"}, 404),  # not at Kinoheld
+        ({"type": "cinema_program", "cinema_id": "670", "list_id": "abc12"}, 422),
+        ({"type": "activity", "cinema_id": "670"}, 422),
+        ({"type": "track_list"}, 422),
+        ({"type": "track_dynamic_list", "list_id": "abc12"}, 422),
+        ({"type": "cinema_program", "cinema_id": "670", "name": "x"}, 422),
     ):
-        assert (await alice.post(base(ws, "/actions"), json=bad)).status_code == 422
+        assert (await post(bad)).status_code == code, bad
+    assert (await alice.get(base(ws, "/actions"))).json() == []
+
     a = await make_action(alice, ws)
     url = base(ws, f"/actions/{a['id']}")
-    assert (await alice.patch(url, json={"name": "x" * 81})).status_code == 422
-    assert (await alice.patch(url, json={"cinema_ids": ["a b"]})).status_code == 422
-    assert (await alice.patch(url, json={"unknown": 1})).status_code == 422
-    assert (
-        await alice.patch(url, json={"cinema_ids": ["404"]})
-    ).status_code == 404  # not at Kinoheld
-    assert (await alice.get(base(ws, "/actions"))).json()[0]["cinemas"] == []
+    for body in ({"cinema_id": "60"}, {"cinema_ids": ["60"]}, {"name": "x"}, {"unknown": 1}):
+        assert (await alice.patch(url, json=body)).status_code == 422, body
+    assert (await alice.get(base(ws, "/actions"))).json()[0]["cinema"]["id"] == "670"
 
 
 async def test_permissions_and_isolation(app, db, fake):
@@ -140,7 +138,7 @@ async def test_permissions_and_isolation(app, db, fake):
     # Viewers see actions but cannot change anything or use the selector.
     assert len((await bob.get(base(ws, "/actions"))).json()) == 1
     assert (
-        await bob.post(base(ws, "/actions"), json={"type": "cinema_program", "name": "x"})
+        await bob.post(base(ws, "/actions"), json={"type": "cinema_program", "cinema_id": "670"})
     ).status_code == 403
     assert (
         await bob.patch(base(ws, f"/actions/{a['id']}"), json={"enabled": False})
@@ -194,7 +192,6 @@ async def test_cinema_search(app, db, fake):
 async def test_upstream_errors(app, db, fake):
     alice = await login(app, db, "alice")
     ws = await make_workspace(alice)
-    a = await make_action(alice, ws)
     for error, status in (
         (RateLimited(), 429),
         (Unavailable("down"), 502),
@@ -203,49 +200,46 @@ async def test_upstream_errors(app, db, fake):
         fake.error = error
         assert (await alice.get(base(ws, "/cinemas/search?q=abc"))).status_code == status
         assert (await alice.get(base(ws, "/cinemas/places?q=abc"))).status_code == status
-        r = await alice.patch(base(ws, f"/actions/{a['id']}"), json={"cinema_ids": ["670"]})
+        r = await alice.post(
+            base(ws, "/actions"), json={"type": "cinema_program", "cinema_id": "670"}
+        )
         assert r.status_code == status
+    assert (await alice.get(base(ws, "/actions"))).json() == []
 
 
 async def test_stale_cinema_is_refreshed_and_falls_back_when_kinoheld_is_down(app, db, fake):
     alice = await login(app, db, "alice")
     ws = await make_workspace(alice)
-    a = await make_action(alice, ws)
-    url = base(ws, f"/actions/{a['id']}")
-    await alice.patch(url, json={"cinema_ids": ["670"]})
+    await make_action(alice, ws)
 
     old = await db.get(KinoheldCinema, "670")
     old.fetched_at = datetime.now(UTC) - timedelta(days=31)
     old.name = "Old name"
     await db.commit()
 
-    # A second action using the same (stale) cinema refreshes it.
-    b = await make_action(alice, ws, "Second")
+    # Another action for the same (stale) cinema refreshes it.
     fake.calls.clear()
-    r = await alice.patch(base(ws, f"/actions/{b['id']}"), json={"cinema_ids": ["670"]})
+    b = await make_action(alice, ws)
     assert fake.calls == [("get", ("670",))]
-    assert r.json()["cinemas"][0]["name"] == "Babylon"
+    assert b["cinema"]["name"] == "Babylon"
 
     # Stale copy + Kinoheld down: the stale copy is good enough.
     db.expire_all()
     (await db.get(KinoheldCinema, "670")).fetched_at = datetime.now(UTC) - timedelta(days=31)
     await db.commit()
-    c = await make_action(alice, ws, "Third")
     fake.error = Unavailable("down")
-    r = await alice.patch(base(ws, f"/actions/{c['id']}"), json={"cinema_ids": ["670"]})
-    assert r.status_code == 200
+    r = await alice.post(base(ws, "/actions"), json={"type": "cinema_program", "cinema_id": "670"})
+    assert r.status_code == 201
 
 
 async def test_deleting_the_workspace_removes_actions(app, db, fake):
     alice = await login(app, db, "alice")
     ws = await make_workspace(alice)
-    a = await make_action(alice, ws)
-    await alice.patch(base(ws, f"/actions/{a['id']}"), json={"cinema_ids": ["670"]})
+    await make_action(alice, ws)
     assert (await alice.delete(base(ws))).status_code == 204
-    from letterboxd_mate.models import Action, ActionCinema
+    from letterboxd_mate.models import Action
 
     assert (await db.scalars(select(Action))).first() is None
-    assert (await db.scalars(select(ActionCinema))).first() is None
     assert (await db.get(KinoheldCinema, "670")) is not None  # the cache outlives workspaces
 
 
@@ -253,14 +247,10 @@ async def test_admin_cache_browser_lists_cinemas(app, db, fake):
     alice = await login(app, db, "alice")
     bob = await login(app, db, "bob")
     ws1, ws2 = await make_workspace(alice, "One"), await make_workspace(bob, "Two")
-    for c, ws in ((alice, ws1), (bob, ws2)):
-        a1, a2 = await make_action(c, ws, "A"), await make_action(c, ws, "B")
-        for a in (a1, a2):
-            await c.patch(base(ws, f"/actions/{a['id']}"), json={"cinema_ids": ["670"]})
-    await alice.patch(
-        base(ws1, f"/actions/{(await alice.get(base(ws1, '/actions'))).json()[0]['id']}"),
-        json={"cinema_ids": ["670", "60"]},
-    )
+    await make_action(alice, ws1)
+    await make_action(alice, ws1)  # twice in one workspace still counts once
+    await make_action(alice, ws1, "60")
+    await make_action(bob, ws2)
 
     admin = await admin_login(app, db)
     kinds = {k["kind"]: k for k in (await admin.get("/api/admin/cache")).json()}
@@ -280,20 +270,18 @@ async def test_admin_cache_browser_lists_cinemas(app, db, fake):
 async def test_adding_a_cinema_refreshes_a_cached_copy_that_is_still_fresh(app, db, fake):
     alice = await login(app, db, "alice")
     ws = await make_workspace(alice)
-    a, b = await make_action(alice, ws, "A"), await make_action(alice, ws, "B")
-    await alice.patch(base(ws, f"/actions/{a['id']}"), json={"cinema_ids": ["670"]})
+    await make_action(alice, ws)
     cached = await db.get(KinoheldCinema, "670")
     cached.image_url = None  # e.g. cached before pictures existed; fetched_at is still recent
     await db.commit()
 
-    r = await alice.patch(base(ws, f"/actions/{b['id']}"), json={"cinema_ids": ["670"]})
-    assert r.json()["cinemas"][0]["image_url"] == "https://img/670.png"
+    b = await make_action(alice, ws)
+    assert b["cinema"]["image_url"] == "https://img/670.png"
 
     # Kinoheld down: the cached copy is still used.
     fake.error = Unavailable("down")
-    c = await make_action(alice, ws, "C")
-    r = await alice.patch(base(ws, f"/actions/{c['id']}"), json={"cinema_ids": ["670"]})
-    assert r.status_code == 200
+    r = await alice.post(base(ws, "/actions"), json={"type": "cinema_program", "cinema_id": "670"})
+    assert r.status_code == 201
 
 
 def test_place_relevance_ranking():
@@ -326,6 +314,8 @@ async def test_compare_with(app, db, fake):
     url = base(ws, f"/actions/{a['id']}")
     r = await alice.patch(url, json={"compare_with": ["watchlist", "watchlist"]})
     assert r.status_code == 200 and r.json()["compare_with"] == ["watchlist"]
-    for bad in ([], ["diary"], "watchlist"):
+    for bad in (["diary"], "watchlist"):
         assert (await alice.patch(url, json={"compare_with": bad})).status_code == 422, bad
-    assert (await alice.get(base(ws, "/actions"))).json()[0]["compare_with"] == ["watchlist"]
+    r = await alice.patch(url, json={"compare_with": []})  # none is allowed
+    assert r.status_code == 200 and r.json()["compare_with"] == []
+    assert (await alice.get(base(ws, "/actions"))).json()[0]["compare_with"] == []

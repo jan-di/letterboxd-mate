@@ -41,7 +41,9 @@ button.secondary, .btn.secondary { background: transparent; color: var(--text); 
 button.secondary:hover, .btn.secondary:hover { background: var(--surface-2); }
 .btn.outline { background: transparent; color: var(--accent-text); border-color: var(--accent); }
 .btn.outline:hover { background: #2a1015; }
-button.danger { background: #c4182f; }
+/* destructive: same reds as everywhere, set apart by its outline instead of a third shade */
+button.danger { background: transparent; color: var(--accent-text); border-color: var(--accent); }
+button.danger:hover { background: #2a1015; }
 button.icon { background: transparent; min-width: 44px; padding: 0; font-size: 1.2rem; }
 button.icon:hover { background: var(--surface-2); }
 input, select {
@@ -158,6 +160,9 @@ th { color: var(--muted); font-weight: 500; font-size: .8rem; text-transform: up
   .logo .disp { font-size: 1.25rem; letter-spacing: .08em; }
   .chip-name { max-width: 5.5rem; }
   .actions .btn { flex: 1; }
+  /* sections run edge to edge: no side borders or gutters, the space is for content */
+  .panel { margin-inline: -1rem; padding-inline: .75rem; border-inline: 0; border-radius: 0; }
+  .action-block { margin-inline: -.75rem; border-inline: 0; border-radius: 0; }
 }
 @media (min-width: 760px) {
   .app-header { padding: .5rem 2rem; }
@@ -173,9 +178,12 @@ th { color: var(--muted); font-weight: 500; font-size: .8rem; text-transform: up
 .action-block {
   position: relative; background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden;
 }
-/* clapperboard stripe on top of every block */
+/* clapperboard stripe on top of every block: muted at rest, full contrast when expanded */
 .action-block::before {
   content: ""; display: block; height: 6px;
+  background: repeating-linear-gradient(135deg, #3a3a42 0 10px, var(--bg) 10px 20px);
+}
+.action-block.open::before {
   background: repeating-linear-gradient(135deg, var(--text) 0 10px, var(--bg) 10px 20px);
 }
 .action-block.off .action-title { opacity: .65; }
@@ -187,6 +195,7 @@ th { color: var(--muted); font-weight: 500; font-size: .8rem; text-transform: up
 .action-head .chev { flex: none; transition: transform .15s; }
 .action-head[aria-expanded="true"] .chev { transform: rotate(180deg); }
 .action-title { display: grid; gap: 0; margin-right: auto; min-width: 0; }
+.action-line { display: flex; align-items: baseline; gap: .6rem; min-width: 0; }
 .action-name { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .action-summary { white-space: nowrap; }
 .tag.state.on { background: #1d2a1f; border-color: #2f4a34; color: #a8d9b0; }
@@ -233,6 +242,7 @@ th { color: var(--muted); font-weight: 500; font-size: .8rem; text-transform: up
 fieldset.compare { border: 0; padding: 0; margin: 0; min-width: 0; }
 fieldset.compare legend { padding: 0; margin-bottom: .5rem; }
 .check { display: flex; align-items: center; gap: .75rem; min-height: 44px; }
+.check input[type="radio"],
 .check input[type="checkbox"] { width: 1.3rem; min-height: 1.3rem; height: 1.3rem; padding: 0; accent-color: var(--accent); flex: none; }
 
 /* ---- unsaved changes ---- */
@@ -242,4 +252,40 @@ fieldset.compare legend { padding: 0; margin-bottom: .5rem; }
   border: 1px solid var(--accent); border-radius: var(--radius); box-shadow: 0 12px 32px #000c;
 }
 .dirty-text { display: grid; gap: .15rem; min-width: 0; }
-.tag.unsaved { background: transparent; color: var(--text); border-color: var(--accent); }
+.list.sub { margin-left: 2rem; }
+.list.sub li { min-height: 44px; padding: 0; }
+.basic-row { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 2rem; }
+.inline-field { display: flex; align-items: center; gap: .6rem; }
+.inline-field > span { color: var(--muted); }
+
+/* ---- dropdowns: the browser's customizable select, in the app's colours ---- */
+@supports (appearance: base-select) {
+  select, ::picker(select) { appearance: base-select; }
+  select {
+    display: inline-flex; align-items: center; justify-content: space-between; gap: .75rem;
+    cursor: pointer; text-align: left;
+  }
+  select:disabled { opacity: .6; cursor: default; }
+  select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  select::picker-icon { color: var(--muted); transition: transform .15s; }
+  select:open::picker-icon { transform: rotate(180deg); }
+  ::picker(select) {
+    margin-top: 4px; padding: .25rem; background: var(--surface); color: var(--text);
+    border: 1px solid var(--border); border-radius: var(--radius); box-shadow: 0 12px 32px #000a;
+  }
+  select option {
+    display: flex; align-items: center; gap: .6rem; min-height: 44px; padding: 0 .75rem;
+    border-radius: 3px; font: inherit; cursor: pointer;
+  }
+  select option:hover, select option:focus-visible { background: var(--surface-2); }
+  select option:checked { color: var(--accent-text); }
+  select option:disabled { color: var(--muted); cursor: default; }
+  select option::checkmark { color: var(--accent-text); }
+}
+
+/* overlapping profile pictures, e.g. in an action's header */
+.avatar-stack { display: inline-flex; flex: none; }
+.avatar-stack .avatar { width: 1.9rem; height: 1.9rem; font-size: .8rem; box-shadow: 0 0 0 2px var(--surface-2); }
+.avatar-stack .avatar + .avatar { margin-left: -.55rem; }
+.avatar-stack .avatar.more { font-size: .72rem; color: var(--muted); }
+.end { display: flex; justify-content: flex-end; }

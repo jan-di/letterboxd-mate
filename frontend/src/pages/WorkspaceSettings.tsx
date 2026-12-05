@@ -32,6 +32,7 @@ function Settings({ workspace, onChange }: { workspace: Workspace; onChange: (w:
   const manager = workspace.role === "manager";
 
   const [name, setName] = useState(workspace.name);
+  const [usersVersion, setUsersVersion] = useState(0); // bumped when the Letterboxd users change
   const [members, setMembers] = useState<Member[]>([]);
   const [roleDraft, setRoleDraft] = useState<Record<string, Role>>({}); // user id -> changed role
   const [addingMember, setAddingMember] = useState(false);
@@ -143,9 +144,9 @@ function Settings({ workspace, onChange }: { workspace: Workspace; onChange: (w:
         )}
       </section>
 
-      <LetterboxdUsers workspace={workspace} />
+      <LetterboxdUsers workspace={workspace} onChange={() => setUsersVersion((v) => v + 1)} />
 
-      <Actions workspace={workspace} />
+      <Actions workspace={workspace} usersVersion={usersVersion} />
 
       <section className="panel">
         <div className="title-row">
@@ -203,7 +204,7 @@ function Settings({ workspace, onChange }: { workspace: Workspace; onChange: (w:
       {manager && (
         <section className="panel danger-zone">
           <h2 className="disp">{t("settings.danger")}</h2>
-          <div>
+          <div className="end">
             <button className="danger" onClick={() => void remove()}>
               {t("settings.delete")}
             </button>

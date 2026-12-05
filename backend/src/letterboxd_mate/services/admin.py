@@ -12,12 +12,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..models import (
     Action,
-    ActionCinema,
     KinoheldCinema,
+    LetterboxdList,
     LetterboxdUser,
     WorkspaceLetterboxdUser,
 )
 from .actions import CINEMA_TTL
+from .letterboxd_lists import LIST_TTL
 from .letterboxd_users import PROFILE_TTL
 
 
@@ -31,8 +32,13 @@ class CacheKind:
 KINDS = [
     CacheKind("letterboxd-users", "Letterboxd member profiles", PROFILE_TTL),
     CacheKind("kinoheld-cinemas", "Kinoheld cinemas", CINEMA_TTL),
+    CacheKind("letterboxd-lists", "Letterboxd lists", LIST_TTL),
 ]
-_MODELS = {"letterboxd-users": LetterboxdUser, "kinoheld-cinemas": KinoheldCinema}
+_MODELS = {
+    "letterboxd-users": LetterboxdUser,
+    "kinoheld-cinemas": KinoheldCinema,
+    "letterboxd-lists": LetterboxdList,
+}
 
 
 def get_kind(kind: str) -> CacheKind | None:
@@ -94,9 +100,7 @@ async def list_kinoheld_cinemas(
     total = await db.scalar(select(func.count()).select_from(KinoheldCinema).where(*where)) or 0
     uses = (
         select(func.count(func.distinct(Action.workspace_id)))
-        .select_from(ActionCinema)
-        .join(Action, Action.id == ActionCinema.action_id)
-        .where(ActionCinema.cinema_id == KinoheldCinema.id)
+        .where(Action.cinema_id == KinoheldCinema.id)
         .scalar_subquery()
     )
     rows = await db.execute(
@@ -107,3 +111,34 @@ async def list_kinoheld_cinemas(
         .offset(offset)
     )
     return total, [(c, n) for c, n in rows.all()]
+
+
+async def list_letterboxd_lists(
+    db: AsyncSession, *, q: str, limit: int, offset: int
+) -> tuple[int, list[tuple[LetterboxdList, int]]]:
+    """Page of cached lists with the number of workspaces using each, plus the total matches."""
+    where = []
+    if q.strip():
+        like = _like(q)
+        where.append(
+            or_(
+                LetterboxdList.name.ilike(like, escape="\\"),
+                LetterboxdList.owner_username.ilike(like, escape="\\"),
+                LetterboxdList.owner_display_name.ilike(like, escape="\\"),
+                LetterboxdList.id.ilike(like, escape="\\"),
+            )
+        )
+    total = await db.scalar(select(func.count()).select_from(LetterboxdList).where(*where)) or 0
+    uses = (
+        select(func.count(func.distinct(Action.workspace_id)))
+        .where(Action.list_id == LetterboxdList.id)
+        .scalar_subquery()
+    )
+    rows = await db.execute(
+        select(LetterboxdList, uses)
+        .where(*where)
+        .order_by(LetterboxdList.name, LetterboxdList.id)
+        .limit(limit)
+        .offset(offset)
+    )
+    return total, [(x, n) for x, n in rows.all()]

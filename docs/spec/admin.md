@@ -28,3 +28,4 @@ Kinds so far:
 | --- | --- | --- |
 | `letterboxd-users` | Letterboxd member profile snapshots | username, display name, Letterboxd id |
 | `kinoheld-cinemas` | Kinoheld cinema (venue) snapshots | name, city, Kinoheld id |
+| `letterboxd-lists` | Letterboxd list snapshots | name, owner, Letterboxd id |

@@ -32,6 +32,8 @@ need hot data.
   - Letterboxd member profile (display snapshot: username, display name, avatar URL): **7 days**.
   - Kinoheld cinema (venue data: name, address, coordinates): **30 days**. Stored when a cinema is
     added to an action (always fetched fresh at that moment); searching does not cache.
+  - Letterboxd list (display snapshot: name, owner, number of films): **1 day**. Stored when a
+    list is selected for an action (always fetched fresh at that moment); searching does not cache.
 - **Browsable**: every cache kind is listed in the read-only [admin cache browser](admin.md).
 - **Open question**: further TTL values and cleanup of unused cache entries; to be specified when
   each data kind is first implemented.

@@ -13,7 +13,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..letterboxd import LetterboxdClient, LetterboxdError, MemberSummary
 from ..letterboxd import NotFound as LetterboxdNotFound
-from ..models import LetterboxdUser, Workspace, WorkspaceLetterboxdUser
+from ..models import (
+    Action,
+    ActionLetterboxdUser,
+    LetterboxdUser,
+    Workspace,
+    WorkspaceLetterboxdUser,
+)
 
 PROFILE_TTL = timedelta(days=7)
 MIN_QUERY_LENGTH = 2
@@ -153,6 +159,8 @@ async def add_user(
 
 
 async def remove_user(db: AsyncSession, workspace: Workspace, lid: str) -> None:
+    """Also removes the user from every action's selection of this workspace; a selection left
+    empty stays (the action then has no users, docs/spec/actions.md)."""
     result = await db.execute(
         delete(WorkspaceLetterboxdUser).where(
             WorkspaceLetterboxdUser.workspace_id == workspace.id,
@@ -161,3 +169,11 @@ async def remove_user(db: AsyncSession, workspace: Workspace, lid: str) -> None:
     )
     if result.rowcount == 0:
         raise NotFound("That Letterboxd user is not in this workspace.")
+    await db.execute(
+        delete(ActionLetterboxdUser).where(
+            ActionLetterboxdUser.letterboxd_id == lid,
+            ActionLetterboxdUser.action_id.in_(
+                select(Action.id).where(Action.workspace_id == workspace.id)
+            ),
+        )
+    )

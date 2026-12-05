@@ -42,16 +42,62 @@ export interface Place {
   longitude: number;
 }
 
-export type ActionType = "cinema_program";
+export type ActionType = "cinema_program" | "activity" | "track_list" | "track_dynamic_list";
 export type CompareWith = "watchlist";
+export type ActivityType = "diary" | "review" | "watchlist" | "like" | "rating";
+export type ListSort =
+  | "film_name"
+  | "release_latest"
+  | "release_earliest"
+  | "rating_high"
+  | "rating_low"
+  | "duration_longest"
+  | "duration_shortest"
+  | "popularity"
+  | "popularity_week"
+  | "popularity_month"
+  | "popularity_year";
 
+export interface LetterboxdList {
+  id: string; // Letterboxd id
+  name: string;
+  owner_username: string;
+  owner_display_name: string;
+  film_count: number;
+}
+
+/** Settings that do not belong to the action's type are null. */
 export interface Action {
   id: string;
   type: ActionType;
-  name: string;
   enabled: boolean;
-  compare_with: CompareWith[];
-  cinemas: Cinema[];
+  compare_with: CompareWith[] | null; // cinema_program
+  cinema: Cinema | null; // cinema_program
+  activity_types: ActivityType[] | null; // activity
+  list: LetterboxdList | null; // track_list
+  track_next_unwatched: boolean | null; // track_list, track_dynamic_list
+  show_rank: boolean | null; // track_list, track_dynamic_list
+  sort: ListSort | null; // track_dynamic_list
+  limit: number | null; // track_dynamic_list
+  letterboxd_users: LetterboxdUser[] | null; // null: all users of the workspace
+}
+
+/** What a new action needs: the cinema or list for the types that have one. */
+export interface ActionCreate {
+  type: ActionType;
+  cinema_id?: string;
+  list_id?: string;
+}
+
+export interface ActionChanges {
+  enabled?: boolean;
+  letterboxd_user_ids?: string[] | null; // null: all users of the workspace
+  compare_with?: CompareWith[];
+  activity_types?: ActivityType[];
+  track_next_unwatched?: boolean;
+  show_rank?: boolean;
+  sort?: ListSort;
+  limit?: number;
 }
 
 export interface CinemaSearch {
@@ -68,6 +114,12 @@ export interface CacheKind {
 }
 
 export interface CachedLetterboxdUser extends LetterboxdUser {
+  fetched_at: string;
+  stale: boolean;
+  workspace_count: number;
+}
+
+export interface CachedLetterboxdList extends LetterboxdList {
   fetched_at: string;
   stale: boolean;
   workspace_count: number;
@@ -148,12 +200,12 @@ export const api = {
     request<void>("DELETE", `/api/workspaces/${id}/letterboxd-users/${letterboxdId}`),
 
   actions: (id: string) => request<Action[]>("GET", `/api/workspaces/${id}/actions`),
-  createAction: (id: string, type: ActionType, name: string) =>
-    request<Action>("POST", `/api/workspaces/${id}/actions`, { type, name }),
+  createAction: (id: string, body: ActionCreate) =>
+    request<Action>("POST", `/api/workspaces/${id}/actions`, body),
   updateAction: (
     id: string,
     actionId: string,
-    changes: { name?: string; enabled?: boolean; compare_with?: CompareWith[]; cinema_ids?: string[] },
+    changes: ActionChanges,
   ) => request<Action>("PATCH", `/api/workspaces/${id}/actions/${actionId}`, changes),
   deleteAction: (id: string, actionId: string) =>
     request<void>("DELETE", `/api/workspaces/${id}/actions/${actionId}`),
@@ -170,11 +222,24 @@ export const api = {
   searchPlaces: (id: string, q: string) =>
     request<Place[]>("GET", `/api/workspaces/${id}/cinemas/places?q=${encodeURIComponent(q)}`),
 
+  searchLetterboxdLists: (id: string, q: string) =>
+    request<LetterboxdList[]>(
+      "GET",
+      `/api/workspaces/${id}/letterboxd-lists/search?q=${encodeURIComponent(q)}`,
+    ),
+  resolveLetterboxdList: (id: string, url: string) =>
+    request<LetterboxdList>("POST", `/api/workspaces/${id}/letterboxd-lists/resolve`, { url }),
+
   adminCacheKinds: () => request<CacheKind[]>("GET", "/api/admin/cache"),
   adminCachedLetterboxdUsers: (q: string, limit: number, offset: number) =>
     request<{ total: number; items: CachedLetterboxdUser[] }>(
       "GET",
       `/api/admin/cache/letterboxd-users?q=${encodeURIComponent(q)}&limit=${limit}&offset=${offset}`,
+    ),
+  adminCachedLetterboxdLists: (q: string, limit: number, offset: number) =>
+    request<{ total: number; items: CachedLetterboxdList[] }>(
+      "GET",
+      `/api/admin/cache/letterboxd-lists?q=${encodeURIComponent(q)}&limit=${limit}&offset=${offset}`,
     ),
   adminCachedCinemas: (q: string, limit: number, offset: number) =>
     request<{ total: number; items: CachedCinema[] }>(

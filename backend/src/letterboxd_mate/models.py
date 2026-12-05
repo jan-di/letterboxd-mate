@@ -1,7 +1,16 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import Boolean, CheckConstraint, DateTime, Float, ForeignKey, String, func
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    DateTime,
+    Float,
+    ForeignKey,
+    Integer,
+    String,
+    func,
+)
 from sqlalchemy.dialects.postgresql import ARRAY, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -119,15 +128,55 @@ class KinoheldCinema(Base):
     fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
+class LetterboxdList(Base):
+    """Cached snapshot of a Letterboxd list, keyed by Letterboxd id and shared across
+    workspaces (docs/spec/caching.md). Not owned by any workspace."""
+
+    __tablename__ = "letterboxd_lists"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)  # the Letterboxd id
+    name: Mapped[str] = mapped_column(String(300))
+    owner_username: Mapped[str] = mapped_column(String(64))
+    owner_display_name: Mapped[str] = mapped_column(String(200))
+    film_count: Mapped[int] = mapped_column(Integer)
+    fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class Action(Base):
-    """An instance of a predefined action type in a workspace (docs/spec/actions.md)."""
+    """An instance of a predefined action type in a workspace (docs/spec/actions.md).
+
+    The type-specific settings are nullable columns; the service sets exactly the ones that
+    belong to the type (see `services.actions`).
+    """
 
     __tablename__ = "actions"
     __table_args__ = (
-        CheckConstraint("type IN ('cinema_program')", name="ck_action_type"),
         CheckConstraint(
-            "cardinality(compare_with) >= 1 AND compare_with <@ ARRAY['watchlist']::varchar[]",
+            "type IN ('cinema_program', 'activity', 'track_list', 'track_dynamic_list')",
+            name="ck_action_type",
+        ),
+        CheckConstraint(
+            "compare_with IS NULL OR compare_with <@ ARRAY['watchlist']::varchar[]",
             name="ck_action_compare_with",
+        ),
+        CheckConstraint(
+            "activity_types IS NULL OR activity_types"
+            " <@ ARRAY['diary','review','watchlist','like','rating']::varchar[]",
+            name="ck_action_activity_types",
+        ),
+        CheckConstraint(
+            "sort IS NULL OR sort IN ('film_name','release_latest','release_earliest',"
+            "'rating_high','rating_low','duration_longest','duration_shortest','popularity',"
+            "'popularity_week','popularity_month','popularity_year')",
+            name="ck_action_sort",
+        ),
+        CheckConstraint(
+            "(type <> 'cinema_program' OR cinema_id IS NOT NULL)"
+            " AND (type <> 'track_list' OR list_id IS NOT NULL)",
+            name="ck_action_identifying",
+        ),
+        CheckConstraint(
+            "list_limit IS NULL OR list_limit BETWEEN 1 AND 1000", name="ck_action_list_limit"
         ),
     )
 
@@ -136,24 +185,40 @@ class Action(Base):
         ForeignKey("workspaces.id", ondelete="CASCADE"), index=True
     )
     type: Mapped[str] = mapped_column(String(32))
-    name: Mapped[str] = mapped_column(String(80))
     enabled: Mapped[bool] = mapped_column(Boolean, default=True)
-    # What the program is compared with (`cinema_program` only): see services.actions.COMPARE_WITH.
-    compare_with: Mapped[list[str]] = mapped_column(
-        ARRAY(String(16)), default=lambda: ["watchlist"], server_default="{watchlist}"
+    # `cinema_program`: the cinema (identifying, required, never changed).
+    cinema_id: Mapped[str | None] = mapped_column(
+        ForeignKey("kinoheld_cinemas.id", ondelete="RESTRICT"), index=True, default=None
     )
+    # `cinema_program`: what the program is compared with, see services.actions.COMPARE_WITH.
+    compare_with: Mapped[list[str] | None] = mapped_column(ARRAY(String(16)), default=None)
+    # `activity`: which activity is announced, see services.actions.ACTIVITY_TYPES.
+    activity_types: Mapped[list[str] | None] = mapped_column(ARRAY(String(16)), default=None)
+    # `track_list`: the list (identifying, required, never changed).
+    list_id: Mapped[str | None] = mapped_column(
+        ForeignKey("letterboxd_lists.id", ondelete="RESTRICT"), index=True, default=None
+    )
+    # `track_list` and `track_dynamic_list`.
+    track_next_unwatched: Mapped[bool | None] = mapped_column(Boolean, default=None)
+    show_rank: Mapped[bool | None] = mapped_column(Boolean, default=None)
+    # All types: true if restricted to the users in `action_letterboxd_users` (possibly none).
+    users_restricted: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    # `track_dynamic_list`: order and limit, see services.actions.SORTS.
+    sort: Mapped[str | None] = mapped_column(String(24), default=None)
+    list_limit: Mapped[int | None] = mapped_column(Integer, default=None)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
-class ActionCinema(Base):
-    """A cinema selected for a `cinema_program` action."""
+class ActionLetterboxdUser(Base):
+    """A Letterboxd user an action is restricted to; only meaningful while the action has
+    `users_restricted` (docs/spec/actions.md)."""
 
-    __tablename__ = "action_cinemas"
+    __tablename__ = "action_letterboxd_users"
 
     action_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("actions.id", ondelete="CASCADE"), primary_key=True
     )
-    cinema_id: Mapped[str] = mapped_column(
-        ForeignKey("kinoheld_cinemas.id", ondelete="RESTRICT"), primary_key=True, index=True
+    letterboxd_id: Mapped[str] = mapped_column(
+        ForeignKey("letterboxd_users.id", ondelete="RESTRICT"), primary_key=True, index=True
     )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
