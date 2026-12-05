@@ -4,6 +4,18 @@ Personal Letterboxd companion: Kinoheld cinema data + Telegram interaction/notif
 small web UI for configuration. Invite-only, 5–10 users total, so favour simplicity over scale
 (in-memory throttling, Postgres-backed sessions and caching are deliberate).
 
+## Specs (binding)
+
+The product concept lives in `docs/spec/` (start with `docs/spec/README.md`): Workspaces, members and
+roles, Letterboxd users, channels, actions. These specs are **authoritative**.
+
+- Read the relevant spec before designing or changing business logic, models, API or UI.
+- Follow them exactly. If something needs to deviate, change the spec first (in the same change)
+  and tell the user; never diverge silently.
+- Specs are written ahead of the code and may describe things not implemented yet. Parts marked
+  *Placeholder* or *Open question* must be specified with the user before they are implemented.
+- Use the spec terminology (Workspace, Member, Channel, Action, ...) in code, API and UI.
+
 ## Stack
 
 - Backend: Python 3.15, FastAPI, SQLAlchemy 2 (async, asyncpg), Alembic, Typer CLI (`mate`). Managed with **uv**.

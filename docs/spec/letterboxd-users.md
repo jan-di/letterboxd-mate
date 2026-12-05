@@ -1,0 +1,37 @@
+# Letterboxd users
+
+A Workspace has a list of **Letterboxd users**: the Letterboxd accounts whose data (watchlist, diary,
+watched films, lists, ...) the Workspace's actions work with.
+
+## Identity
+
+- A Letterboxd user is identified by its **unique Letterboxd id** (the stable id of the Letterboxd
+  API, not the username, which can change). This id is what is stored in the database.
+- The same Letterboxd user may be added to any number of Workspaces.
+- Within one Workspace, a Letterboxd user appears at most once.
+- Besides the id, a display snapshot (username, display name, avatar) may be stored for the UI. It
+  is cached data and may be refreshed; the id is authoritative.
+
+## Adding a user (assistant)
+
+The UI provides an assistant so that managers never have to know ids. Two ways to select a user:
+
+1. **By URL**: the manager pastes a Letterboxd profile URL; the app resolves it to the id.
+2. **By search**: the manager searches by name and picks one of the results.
+
+In both cases the resolved user is shown (name, avatar) for confirmation before it is added.
+
+## Data access
+
+- Data is fetched through the **Letterboxd API** using the application's **client credentials**.
+- Only public data is used. No login to or authorization on behalf of individual Letterboxd accounts
+  is ever required or requested.
+- Consequently, users with private data cannot be fully observed; actions must handle missing or
+  hidden data gracefully.
+
+## Use by actions
+
+- By default, every action works with **all** Letterboxd users of the Workspace.
+- An action can optionally restrict itself to a **subset** of the Workspace's Letterboxd users
+  (see [actions.md](actions.md)).
+- Removing a Letterboxd user from a Workspace also removes it from every action's subset selection.
