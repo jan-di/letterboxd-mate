@@ -43,7 +43,7 @@ Lint: `uv run ruff check . && uv run ruff format .`
 ## Operating
 
 ```sh
-mate user create NAME [--admin]     mate user list      mate user set-password NAME
+mate user create NAME [--admin]     mate user list      mate user set-password NAME     mate user set-admin NAME [--revoke]
 mate invite create --note "Anna"    mate invite list    mate invite revoke ID
 mate serve                          mate db upgrade   (manual; serve migrates on startup)
 ```

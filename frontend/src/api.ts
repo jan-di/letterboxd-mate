@@ -25,6 +25,19 @@ export interface LetterboxdUser {
   avatar_url: string | null;
 }
 
+export interface CacheKind {
+  kind: string;
+  label: string;
+  count: number;
+  ttl_seconds: number;
+}
+
+export interface CachedLetterboxdUser extends LetterboxdUser {
+  fetched_at: string;
+  stale: boolean;
+  workspace_count: number;
+}
+
 export class ApiError extends Error {
   constructor(
     public status: number,
@@ -92,4 +105,11 @@ export const api = {
     }),
   removeLetterboxdUser: (id: string, letterboxdId: string) =>
     request<void>("DELETE", `/api/workspaces/${id}/letterboxd-users/${letterboxdId}`),
+
+  adminCacheKinds: () => request<CacheKind[]>("GET", "/api/admin/cache"),
+  adminCachedLetterboxdUsers: (q: string, limit: number, offset: number) =>
+    request<{ total: number; items: CachedLetterboxdUser[] }>(
+      "GET",
+      `/api/admin/cache/letterboxd-users?q=${encodeURIComponent(q)}&limit=${limit}&offset=${offset}`,
+    ),
 };

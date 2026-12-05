@@ -5,6 +5,7 @@ and its error responses, so the OpenAPI document is the full contract.
 """
 
 import uuid
+from datetime import datetime
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -108,3 +109,28 @@ class LetterboxdUserResolveIn(Request):
 
 class LetterboxdUserAddIn(Request):
     letterboxd_id: str = Field(min_length=1, max_length=32)
+
+
+# --- admin -----------------------------------------------------------------------------
+
+
+class CacheKindOut(Response):
+    kind: str
+    label: str
+    count: int
+    ttl_seconds: int
+
+
+class CachedLetterboxdUserOut(Response):
+    id: str  # the Letterboxd id
+    username: str
+    display_name: str
+    avatar_url: str | None
+    fetched_at: datetime
+    stale: bool  # older than its TTL
+    workspace_count: int  # number of workspaces using it (never which)
+
+
+class CachedLetterboxdUsersOut(Response):
+    total: int  # matches of the search, across all pages
+    items: list[CachedLetterboxdUserOut]

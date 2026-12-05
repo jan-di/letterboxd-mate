@@ -2,9 +2,12 @@ import { useState, type FormEvent } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
 import { api } from "../api";
 import { useAuth } from "../auth";
+import { AuthLayout } from "../components/Layout";
+import { useI18n } from "../i18n";
 
 export default function Login() {
   const { user, loading, setUser } = useAuth();
+  const { t } = useI18n();
   const navigate = useNavigate();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -20,28 +23,31 @@ export default function Login() {
       setUser(await api.login(String(form.get("username")), String(form.get("password"))));
       navigate("/", { replace: true });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Login failed");
+      setError(err instanceof Error ? err.message : t("auth.loginFailed"));
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <main className="card">
-      <h1>letterboxd-mate</h1>
+    <AuthLayout>
       <form onSubmit={onSubmit}>
         <label>
-          Username
+          {t("auth.username")}
           <input name="username" autoComplete="username" required autoFocus />
         </label>
         <label>
-          Password
+          {t("auth.password")}
           <input name="password" type="password" autoComplete="current-password" required />
         </label>
-        {error && <p className="error" role="alert">{error}</p>}
-        <button disabled={busy}>Log in</button>
+        {error && (
+          <p className="error" role="alert">
+            {error}
+          </p>
+        )}
+        <button disabled={busy}>{t("auth.login")}</button>
       </form>
-      <p className="muted">Access is by invitation only.</p>
-    </main>
+      <p className="muted">{t("auth.inviteOnly")}</p>
+    </AuthLayout>
   );
 }

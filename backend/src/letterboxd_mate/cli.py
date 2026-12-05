@@ -107,6 +107,23 @@ def user_set_password(
     typer.echo("Password updated.")
 
 
+@user_app.command("set-admin")
+def user_set_admin(
+    username: str,
+    revoke: Annotated[bool, typer.Option("--revoke", help="Remove admin rights instead.")] = False,
+) -> None:
+    """Grant (or with --revoke, remove) admin rights of an existing user."""
+
+    async def go(db):
+        user = await auth.get_user_by_name(db, username)
+        if user is None:
+            raise auth.AuthError(f"No such user: {username}")
+        user.is_admin = not revoke
+
+    _run(go)
+    typer.echo(f"'{username}' is {'no longer' if revoke else 'now'} an admin.")
+
+
 @invite_app.command("create")
 def invite_create(
     note: Annotated[

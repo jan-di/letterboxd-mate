@@ -8,7 +8,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from sqlalchemy import text
 
 from . import migrate
-from .api import routes_auth, routes_letterboxd_users, routes_workspaces
+from .api import routes_admin, routes_auth, routes_letterboxd_users, routes_workspaces
 from .api.ratelimit import LoginThrottle
 from .api.schemas import HealthOut
 from .config import Settings, get_settings
@@ -74,6 +74,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             await db.execute(text("SELECT 1"))
         return {"status": "ok"}
 
+    app.include_router(routes_admin.router)
     app.include_router(routes_auth.router)
     app.include_router(routes_workspaces.router)
     app.include_router(routes_letterboxd_users.router)

@@ -1,55 +1,36 @@
-import { useEffect, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
-import { api, ApiError, type Workspace } from "../api";
-import LetterboxdUsers from "./LetterboxdUsers";
-import WorkspaceSettings from "./WorkspaceSettings";
+import { Link, useParams } from "react-router-dom";
+import { FilmStrip, Frame } from "../components/FilmStrip";
+import { Back, Gear } from "../components/icons";
+import { useI18n } from "../i18n";
+import { useWorkspace } from "../useWorkspace";
 
+/** A workspace: its feed. Configuration lives on the settings page. */
 export default function WorkspacePage() {
   const { id = "" } = useParams();
-  const navigate = useNavigate();
-  const [workspace, setWorkspace] = useState<Workspace | null>(null);
-  const [error, setError] = useState("");
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  const { t } = useI18n();
+  const { workspace, error } = useWorkspace(id);
 
-  useEffect(() => {
-    api
-      .workspace(id)
-      .then(setWorkspace)
-      .catch((e) => {
-        if (e instanceof ApiError && e.status === 404) navigate("/", { replace: true });
-        else setError(e instanceof ApiError ? e.message : "Could not load workspace");
-      });
-  }, [id, navigate]);
-
-  if (!workspace) return error ? <p className="error">{error}</p> : <p className="muted">Loading…</p>;
+  if (!workspace) return error ? <p className="error">{error}</p> : <p className="muted">{t("common.loading")}</p>;
 
   return (
-    <main className="card wide">
-      <p>
-        <Link to="/">← Workspaces</Link>
-      </p>
-      <div className="title-row">
-        <h1>{workspace.name}</h1>
-        <button
-          className="icon"
-          title="Workspace settings"
-          aria-label="Workspace settings"
-          onClick={() => setSettingsOpen(true)}
-        >
-          ⚙
-        </button>
+    <>
+      <Link to="/" className="back">
+        <Back /> {t("nav.workspaces")}
+      </Link>
+      <div className="page-title">
+        <div className="ws-name">
+          <h1 className="disp">{workspace.name}</h1>
+          <span className="tag">{t(`role.${workspace.role}`)}</span>
+        </div>
+        <Link className="btn secondary" to={`/workspaces/${id}/settings`}>
+          <Gear /> {t("nav.settings")}
+        </Link>
       </div>
-      <p className="muted">Your role: {workspace.role}</p>
-      <LetterboxdUsers workspace={workspace} />
-      <p className="muted">Actions and the feed will show up here.</p>
-
-      {settingsOpen && (
-        <WorkspaceSettings
-          workspace={workspace}
-          onChange={setWorkspace}
-          onClose={() => setSettingsOpen(false)}
-        />
-      )}
-    </main>
+      <FilmStrip>
+        <Frame>
+          <p className="muted">{t("feed.empty")}</p>
+        </Frame>
+      </FilmStrip>
+    </>
   );
 }

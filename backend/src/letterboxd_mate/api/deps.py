@@ -39,6 +39,15 @@ async def current_user(
 CurrentUser = Annotated[User, Depends(current_user)]
 
 
+async def admin_user(user: CurrentUser) -> User:
+    if not user.is_admin:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Requires admin rights.")
+    return user
+
+
+AdminUser = Annotated[User, Depends(admin_user)]
+
+
 class WorkspaceAccess:
     """The workspace a request is about, plus the current user's role in it."""
 

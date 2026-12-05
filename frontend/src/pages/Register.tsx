@@ -2,11 +2,14 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../api";
 import { useAuth } from "../auth";
+import { AuthLayout } from "../components/Layout";
+import { useI18n } from "../i18n";
 
 export default function Register() {
   const [params] = useSearchParams();
   const token = params.get("token") ?? "";
   const { setUser } = useAuth();
+  const { t } = useI18n();
   const navigate = useNavigate();
   const [valid, setValid] = useState<boolean | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -21,47 +24,56 @@ export default function Register() {
     e.preventDefault();
     const form = new FormData(e.currentTarget);
     const password = String(form.get("password"));
-    if (password !== String(form.get("password2"))) return setError("Passwords do not match.");
+    if (password !== String(form.get("password2"))) return setError(t("auth.register.mismatch"));
     setBusy(true);
     setError(null);
     try {
       setUser(await api.register(token, String(form.get("username")), password));
       navigate("/", { replace: true });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Registration failed");
+      setError(err instanceof Error ? err.message : t("auth.register.failed"));
     } finally {
       setBusy(false);
     }
   }
 
-  if (valid === null) return <p className="muted">Checking invite…</p>;
+  if (valid === null)
+    return (
+      <AuthLayout>
+        <p className="muted">{t("auth.register.checking")}</p>
+      </AuthLayout>
+    );
   if (!valid)
     return (
-      <main className="card">
-        <h1>Invite not valid</h1>
-        <p>This invite link is invalid, expired or already used. Ask for a new one.</p>
-      </main>
+      <AuthLayout>
+        <h1>{t("auth.register.invalidTitle")}</h1>
+        <p>{t("auth.register.invalidText")}</p>
+      </AuthLayout>
     );
 
   return (
-    <main className="card">
-      <h1>Create your account</h1>
+    <AuthLayout>
+      <h1>{t("auth.register.title")}</h1>
       <form onSubmit={onSubmit}>
         <label>
-          Username
+          {t("auth.username")}
           <input name="username" autoComplete="username" required autoFocus />
         </label>
         <label>
-          Password (min. 10 characters)
+          {t("auth.register.passwordMin")}
           <input name="password" type="password" autoComplete="new-password" minLength={10} required />
         </label>
         <label>
-          Repeat password
+          {t("auth.register.repeat")}
           <input name="password2" type="password" autoComplete="new-password" minLength={10} required />
         </label>
-        {error && <p className="error" role="alert">{error}</p>}
-        <button disabled={busy}>Register</button>
+        {error && (
+          <p className="error" role="alert">
+            {error}
+          </p>
+        )}
+        <button disabled={busy}>{t("auth.register.submit")}</button>
       </form>
-    </main>
+    </AuthLayout>
   );
 }

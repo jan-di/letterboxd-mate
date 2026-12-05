@@ -30,5 +30,6 @@ need hot data.
   are shared across Workspaces. Cached data is not owned by a Workspace.
 - **TTLs defined so far**:
   - Letterboxd member profile (display snapshot: username, display name, avatar URL): **7 days**.
+- **Browsable**: every cache kind is listed in the read-only [admin cache browser](admin.md).
 - **Open question**: further TTL values and cleanup of unused cache entries; to be specified when
   each data kind is first implemented.

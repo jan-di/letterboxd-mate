@@ -1,0 +1,70 @@
+"""Admin area, read-only (docs/spec/admin.md)."""
+
+from datetime import UTC, datetime
+
+from fastapi import APIRouter, HTTPException, Query, status
+
+from ..services import admin as service
+from .deps import DB, AdminUser
+from .schemas import (
+    ERRORS,
+    CachedLetterboxdUserOut,
+    CachedLetterboxdUsersOut,
+    CacheKindOut,
+    ErrorOut,
+)
+
+router = APIRouter(
+    prefix="/api/admin",
+    tags=["admin"],
+    responses={
+        **ERRORS,
+        403: {"model": ErrorOut, "description": "Not an admin, or missing CSRF header"},
+    },
+)
+
+
+@router.get("/cache", response_model=list[CacheKindOut])
+async def cache_kinds(admin: AdminUser, db: DB):
+    return [
+        CacheKindOut(
+            kind=k.kind,
+            label=k.label,
+            count=await service.count(db, k),
+            ttl_seconds=int(k.ttl.total_seconds()),
+        )
+        for k in service.KINDS
+    ]
+
+
+@router.get(
+    "/cache/letterboxd-users",
+    response_model=CachedLetterboxdUsersOut,
+)
+async def cached_letterboxd_users(
+    admin: AdminUser,
+    db: DB,
+    q: str = Query("", max_length=100),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+):
+    kind = service.get_kind("letterboxd-users")
+    if kind is None:  # pragma: no cover
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Unknown cache kind")
+    total, rows = await service.list_letterboxd_users(db, q=q, limit=limit, offset=offset)
+    now = datetime.now(UTC)
+    return CachedLetterboxdUsersOut(
+        total=total,
+        items=[
+            CachedLetterboxdUserOut(
+                id=u.id,
+                username=u.username,
+                display_name=u.display_name,
+                avatar_url=u.avatar_url,
+                fetched_at=u.fetched_at,
+                stale=now - u.fetched_at >= kind.ttl,
+                workspace_count=n,
+            )
+            for u, n in rows
+        ],
+    )

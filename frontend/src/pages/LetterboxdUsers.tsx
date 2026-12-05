@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { api, ApiError, type LetterboxdUser, type Workspace } from "../api";
+import { Plus } from "../components/icons";
+import { useI18n } from "../i18n";
 
 function Avatar({ user }: { user: LetterboxdUser }) {
   return user.avatar_url ? (
@@ -25,20 +27,21 @@ function UserLabel({ user }: { user: LetterboxdUser }) {
 
 /** The workspace's Letterboxd users, plus (for managers) the assistant to add one. */
 export default function LetterboxdUsers({ workspace }: { workspace: Workspace }) {
+  const { t } = useI18n();
   const id = workspace.id;
   const manager = workspace.role === "manager";
   const [users, setUsers] = useState<LetterboxdUser[]>([]);
   const [adding, setAdding] = useState(false);
   const [error, setError] = useState("");
 
-  const fail = (e: unknown) => setError(e instanceof ApiError ? e.message : "Request failed");
+  const fail = (e: unknown) => setError(e instanceof ApiError ? e.message : t("common.requestFailed"));
   const load = useCallback(() => api.letterboxdUsers(id).then(setUsers), [id]);
   useEffect(() => {
     load().catch(fail);
   }, [load]);
 
   async function remove(u: LetterboxdUser) {
-    if (!confirm(`Remove ${u.display_name} (@${u.username}) from this workspace?`)) return;
+    if (!confirm(t("lb.removeConfirm", { name: u.display_name, username: u.username }))) return;
     setError("");
     try {
       await api.removeLetterboxdUser(id, u.id);
@@ -49,19 +52,23 @@ export default function LetterboxdUsers({ workspace }: { workspace: Workspace })
   }
 
   return (
-    <section>
+    <section className="panel">
       <div className="title-row">
-        <h2>Letterboxd users</h2>
-        {manager && !adding && <button onClick={() => setAdding(true)}>Add</button>}
+        <h2 className="disp">{t("lb.title")}</h2>
+        {manager && !adding && (
+          <button onClick={() => setAdding(true)}>
+            <Plus /> {t("common.add")}
+          </button>
+        )}
       </div>
-      {users.length === 0 && <p className="muted">No Letterboxd users yet.</p>}
+      {users.length === 0 && <p className="muted">{t("lb.none")}</p>}
       <ul className="list">
         {users.map((u) => (
           <li key={u.id}>
             <UserLabel user={u} />
             {manager && (
               <button className="secondary" onClick={() => void remove(u)}>
-                Remove
+                {t("common.remove")}
               </button>
             )}
           </li>
@@ -92,6 +99,7 @@ function AddAssistant({
   existing: Set<string>;
   onDone: () => void;
 }) {
+  const { t } = useI18n();
   const dialog = useRef<HTMLDialogElement>(null);
   const close = () => dialog.current?.close(); // fires onClose, which hands control back
   useEffect(() => {
@@ -104,7 +112,7 @@ function AddAssistant({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
-  const fail = (e: unknown) => setError(e instanceof ApiError ? e.message : "Request failed");
+  const fail = (e: unknown) => setError(e instanceof ApiError ? e.message : t("common.requestFailed"));
 
   // One field for both: links are resolved on submit, anything else is searched as you type.
   const isLink = /^(https?:\/\/|(www\.)?(boxd\.it|letterboxd\.com)\/)/i.test(input.trim());
@@ -164,24 +172,24 @@ function AddAssistant({
       onClick={(e) => e.target === dialog.current && close()} // backdrop click
     >
       <div className="title-row">
-        <h1>Add Letterboxd user</h1>
-        <button className="icon" aria-label="Close" onClick={close}>
+        <h1 className="disp">{t("lb.assistantTitle")}</h1>
+        <button className="icon" aria-label={t("common.close")} onClick={close}>
           ✕
         </button>
       </div>
 
       {picked ? (
         <div className="assistant">
-          <p>Add this Letterboxd user?</p>
+          <p>{t("lb.confirmAdd")}</p>
           <UserLabel user={picked} />
-          {existing.has(picked.id) && <p className="muted">Already in this workspace.</p>}
+          {existing.has(picked.id) && <p className="muted">{t("lb.already")}</p>}
           {error && <p className="error">{error}</p>}
           <div className="row">
             <button disabled={busy || existing.has(picked.id)} onClick={() => void confirm()}>
-              Add
+              {t("common.add")}
             </button>
             <button className="secondary" onClick={() => setPicked(null)}>
-              Back
+              {t("lb.back")}
             </button>
           </div>
         </div>
@@ -190,19 +198,20 @@ function AddAssistant({
           <form className="inline" onSubmit={resolve}>
             <input
               autoFocus
-              placeholder="Name, or a link like boxd.it/3LcTz"
+              placeholder={t("lb.placeholder")}
+              aria-label={t("lb.placeholder")}
               value={input}
               onChange={(e) => setInput(e.target.value)}
             />
-            {isLink && <button disabled={busy}>Find</button>}
+            {isLink && <button disabled={busy}>{t("lb.find")}</button>}
           </form>
-          {results?.length === 0 && <p className="muted">No users found.</p>}
+          {results?.length === 0 && <p className="muted">{t("lb.noResults")}</p>}
           <ul className="list">
             {results?.map((u) => (
               <li key={u.id}>
                 <UserLabel user={u} />
                 <button className="secondary" onClick={() => setPicked(u)}>
-                  Select
+                  {t("lb.select")}
                 </button>
               </li>
             ))}
