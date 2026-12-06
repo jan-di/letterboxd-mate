@@ -420,9 +420,17 @@ function ActionBlock({
           ...(action.cinema ? { cinema_id: action.cinema.id } : {}),
           ...(action.list ? { list_id: action.list.id } : {}),
         });
-        onCreated(created);
-        const rest = requestOf(draft, changesOf(created, draft), userIds);
-        if (Object.keys(rest).length > 0) onChange(await api.updateAction(setId, created.id, rest));
+        // Swap the block for the stored action only once the draft is applied, so the remounted
+        // block never shows (or keeps) the defaults.
+        let stored = created;
+        try {
+          const rest = requestOf(draft, changesOf(created, draft), userIds);
+          if (Object.keys(rest).length > 0) stored = await api.updateAction(setId, created.id, rest);
+        } catch (e) {
+          onCreated(created); // exists now; the settings stay unsaved on it
+          throw e;
+        }
+        onCreated(stored);
         return;
       }
       const next = await api.updateAction(setId, action.id, body);

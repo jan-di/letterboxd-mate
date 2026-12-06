@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- After saving a newly added action, the settings page showed its default settings and still counted as unsaved, although the changed settings had been stored.
+
 ## [1.1.0] - 2026-12-06
 
 ### Added
