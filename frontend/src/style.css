@@ -64,7 +64,7 @@ label { display: grid; gap: .35rem; font-size: .92rem; }
 }
 .logo { display: inline-flex; align-items: center; gap: .6rem; color: var(--text); text-decoration: none; margin-right: auto; }
 .logo-mark { display: block; flex: none; }
-.logo .disp { font-size: 1.5rem; letter-spacing: .12em; white-space: nowrap; }
+.logo .disp { font-size: 1.5rem; letter-spacing: .12em; white-space: nowrap; position: relative; top: .1em; }
 .header-right { display: flex; align-items: center; gap: .5rem; }
 .chip {
   background: var(--surface-2); border-color: var(--border); border-radius: 999px; padding: 0 .8rem 0 .35rem; color: var(--text);
