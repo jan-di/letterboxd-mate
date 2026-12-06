@@ -63,6 +63,46 @@ class InviteCheckOut(Response):
     valid: bool
 
 
+class OidcProviderOut(Response):
+    name: str
+
+
+class ProvidersOut(Response):
+    """The enabled login methods (docs/spec/auth.md)."""
+
+    password: bool
+    oidc: OidcProviderOut | None
+
+
+class IdentityOut(Response):
+    id: uuid.UUID
+    provider: str  # the configured provider's name, or its issuer if that has changed
+    created_at: datetime
+
+
+class ProfileOut(Response):
+    username: str
+    has_password: bool
+    password_login: bool  # whether a password can be used (set/changed) right now
+    identities: list[IdentityOut]
+    can_connect: bool  # OIDC is enabled
+
+
+class PasswordChangeIn(Request):
+    current_password: str | None = Field(default=None, max_length=256)
+    new_password: str = Field(min_length=1, max_length=256)
+
+
+class OidcStartIn(Request):
+    purpose: Literal["login", "register", "connect"]
+    invite_token: str | None = Field(default=None, max_length=200)  # for "register"
+    next: str | None = Field(default=None, max_length=500)  # where to go afterwards
+
+
+class OidcStartOut(Response):
+    url: str  # where to send the browser
+
+
 # --- workspaces ------------------------------------------------------------------------
 
 RoleName = Literal["manager", "viewer"]

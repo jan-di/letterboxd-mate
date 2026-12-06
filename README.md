@@ -45,7 +45,18 @@ health check of the worker (e.g. `HEALTHCHECK --start-period=60s CMD mate worker
 equivalent in your orchestrator).
 
 `mate invite create` prints a one-time link (`<MATE_PUBLIC_URL>/register?token=…`). The invitee
-chooses their own username and password there. Links expire (default 72h) and work once.
+chooses their own username and password there, or registers with single sign-on (OIDC), depending on the
+enabled login methods. Links expire (default 72h) and work once. Users can add a password or further SSO
+connections later on their profile page.
+
+### Single sign-on (OIDC)
+
+Password login and OIDC are enabled independently (see [docs/spec/auth.md](docs/spec/auth.md)); a user can have
+both. Register `<MATE_PUBLIC_URL>/api/auth/oidc/callback` as redirect URI at your provider. An SSO account is
+never created or linked by login alone: it needs an invite, or the user connects it on their profile page.
+For local development `docker compose up -d oidc-mock` starts a mock provider (personas in
+`docker/oidc-mock/users.yaml`); enable it with the commented OIDC lines of `backend/.env.example`.
+To bootstrap an SSO-only admin: `mate invite create`, register through the link, then `mate user set-admin NAME`.
 
 ## Configuration
 
@@ -55,6 +66,11 @@ All via `MATE_*` environment variables (a `backend/.env` file is read in develop
 | --- | --- | --- |
 | `MATE_DATABASE_URL` | required | `postgresql://user:pass@host/db` |
 | `MATE_PUBLIC_URL` | `http://localhost:5173` | Used for invite links; `https://` turns on Secure cookies |
+| `MATE_PASSWORD_LOGIN` | false | Allow username/password login and registration. Both login methods are off by default; the app refuses to start unless at least one is enabled |
+| `MATE_OIDC_ENABLED` | false | Allow OIDC single sign-on; requires the three settings below |
+| `MATE_OIDC_ISSUER`, `MATE_OIDC_CLIENT_ID`, `MATE_OIDC_CLIENT_SECRET` | unset | The provider and the client registered there |
+| `MATE_OIDC_NAME` | `OIDC` | Label of the login button |
+| `MATE_OIDC_SCOPES` | `openid profile email` | |
 | `MATE_SESSION_TTL_DAYS` | 30 | |
 | `MATE_INVITE_TTL_HOURS` | 72 | |
 | `MATE_AUTO_MIGRATE` | true | Apply pending migrations on every startup (any way of starting the app) |
@@ -93,6 +109,8 @@ Run it behind a TLS-terminating reverse proxy and set `MATE_PUBLIC_URL` to the `
 
 - Passwords: Argon2id. Sessions: random token in an HttpOnly, SameSite=Lax cookie; only its SHA-256
   is stored in Postgres, so sessions are revocable and a DB leak doesn't expose live tokens.
+- OIDC: authorization code flow with PKCE, `state` and `nonce`; the ID token signature, issuer, audience and
+  expiry are verified. The flow is bound to the starting browser by a cookie and expires after 10 minutes.
 - CSRF: state-changing `/api` calls must carry `X-Mate-CSRF: 1` (the SPA does this).
 - Login throttle (in memory: single process, resets on restart), per 15 min: 5 attempts per IP + username
   (cleared by a successful login), 20 per IP, 50 per username; 10 invalid invite tokens per IP.

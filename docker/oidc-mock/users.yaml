@@ -1,0 +1,25 @@
+# Personas for the local-dev mock OIDC provider (the `oidc-mock` service in compose.yaml).
+# Dev only: plain http, the client secret is not verified, and its /authorize page lets you pick
+# which persona to sign in as. `sub` is the stable identity (what Mate binds an account to);
+# `preferred_username` only suggests the username when registering through an invite.
+---
+- sub: anna
+  email: anna@example.com
+  idClaims:
+    preferred_username: anna
+    name: Anna Admin
+    email_verified: true
+
+- sub: ben
+  email: ben@example.com
+  idClaims:
+    preferred_username: ben
+    name: Ben Beispiel
+    email_verified: true
+
+- sub: carla
+  email: carla@example.com
+  idClaims:
+    preferred_username: carla
+    name: Carla Kino
+    email_verified: true

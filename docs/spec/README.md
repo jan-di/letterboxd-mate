@@ -12,6 +12,7 @@ be resolved in the spec before they are implemented.
 
 | Document | Content |
 | --- | --- |
+| [auth.md](auth.md) | Login methods (password, OIDC), connections, profile |
 | [workspace.md](workspace.md) | The central concept: a Workspace, its ownership and roles |
 | [letterboxd-users.md](letterboxd-users.md) | Letterboxd users tracked by a Workspace |
 | [channels.md](channels.md) | How a Workspace communicates (outbound) |

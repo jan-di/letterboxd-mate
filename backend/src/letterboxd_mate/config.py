@@ -3,7 +3,7 @@
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import SecretStr, field_validator
+from pydantic import SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -19,6 +19,16 @@ class Settings(BaseSettings):
     # Needed for per-IP login throttling behind a proxy; only trust proxies you control.
     forwarded_allow_ips: str = "127.0.0.1"
     invite_ttl_hours: int = 72
+
+    # Login methods (docs/spec/auth.md): enabled independently, both off by default. The app
+    # refuses to start unless at least one is enabled.
+    password_login: bool = False
+    oidc_enabled: bool = False
+    oidc_issuer: str | None = None
+    oidc_client_id: str | None = None
+    oidc_client_secret: SecretStr | None = None
+    oidc_name: str = "OIDC"  # label of the login button
+    oidc_scopes: str = "openid profile email"
 
     # Apply pending DB migrations on startup, so code and schema always match.
     auto_migrate: bool = True
@@ -55,6 +65,31 @@ class Settings(BaseSettings):
     def _blank_is_default(cls, v: str | None) -> str:
         # `MATE_TELEGRAM_BOT_NAME=` in an .env file means: keep the default.
         return (v or "").strip() or "Letterboxd Mate"
+
+    @field_validator("oidc_name", "oidc_scopes")
+    @classmethod
+    def _blank_is_default_oidc(cls, v: str, info) -> str:
+        # `MATE_OIDC_NAME=` in an .env file means: keep the default.
+        return (v or "").strip() or cls.model_fields[info.field_name].default
+
+    @model_validator(mode="after")
+    def _check_login_methods(self) -> Settings:
+        if not (self.password_login or self.oidc_enabled):
+            raise ValueError(
+                "Enable at least one login method (MATE_PASSWORD_LOGIN, MATE_OIDC_ENABLED)"
+            )
+        if self.oidc_enabled and not (
+            self.oidc_issuer and self.oidc_client_id and self.oidc_client_secret
+        ):
+            raise ValueError(
+                "MATE_OIDC_ENABLED requires MATE_OIDC_ISSUER, MATE_OIDC_CLIENT_ID "
+                "and MATE_OIDC_CLIENT_SECRET"
+            )
+        return self
+
+    @property
+    def oidc_redirect_uri(self) -> str:
+        return self.public_url.rstrip("/") + "/api/auth/oidc/callback"
 
     @property
     def cookie_secure(self) -> bool:

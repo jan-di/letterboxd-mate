@@ -4,6 +4,21 @@ export interface User {
   is_admin: boolean;
 }
 
+export interface Providers {
+  password: boolean;
+  oidc: { name: string } | null;
+}
+
+export interface Profile {
+  username: string;
+  has_password: boolean;
+  password_login: boolean;
+  identities: { id: string; provider: string; created_at: string }[];
+  can_connect: boolean;
+}
+
+export type OidcPurpose = "login" | "register" | "connect";
+
 export type Role = "manager" | "viewer";
 
 export interface Workspace {
@@ -311,6 +326,21 @@ export const api = {
     request<{ valid: boolean }>("GET", `/api/auth/invites/${encodeURIComponent(token)}`),
   register: (token: string, username: string, password: string) =>
     request<User>("POST", "/api/auth/register", { token, username, password }),
+
+  providers: () => request<Providers>("GET", "/api/auth/providers"),
+  profile: () => request<Profile>("GET", "/api/auth/profile"),
+  changePassword: (current_password: string | null, new_password: string) =>
+    request<void>("PUT", "/api/auth/password", { current_password, new_password }),
+  removeIdentity: (id: string) => request<void>("DELETE", `/api/auth/identities/${id}`),
+  /** Begins an OIDC round trip and sends the browser to the provider. */
+  oidcStart: async (purpose: OidcPurpose, opts: { inviteToken?: string; next?: string } = {}) => {
+    const { url } = await request<{ url: string }>("POST", "/api/auth/oidc/start", {
+      purpose,
+      invite_token: opts.inviteToken ?? null,
+      next: opts.next ?? null,
+    });
+    window.location.assign(url);
+  },
 
   workspaces: () => request<Workspace[]>("GET", "/api/workspaces"),
   createWorkspace: (name: string) => request<Workspace>("POST", "/api/workspaces", { name }),

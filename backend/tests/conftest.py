@@ -41,6 +41,7 @@ def settings() -> Settings:
     return Settings(
         database_url=TEST_DB_URL,
         public_url="http://test",
+        password_login=True,
         auto_migrate=False,
         telegram_bot_token=None,
         letterboxd_client_id=None,

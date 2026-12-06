@@ -191,6 +191,15 @@ th { color: var(--muted); font-weight: 500; font-size: .8rem; text-transform: up
 /* ---- login / register ---- */
 .auth { min-height: 100vh; display: grid; place-items: center; padding: 1rem; }
 .auth .card { width: min(24rem, 100%); display: grid; gap: 1.25rem; padding: 1.5rem; background: var(--surface); border: 1px solid var(--border); border-top: 3px solid var(--burgundy); border-radius: var(--radius); }
+.auth .methods { display: grid; gap: .6rem; }
+.or-divider { display: flex; align-items: center; gap: .6rem; margin: 0; font-size: .8rem; color: var(--muted); }
+.or-divider::before, .or-divider::after { content: ""; flex: 1; border-top: 1px solid var(--border); }
+/* The language choice is a quiet footnote on the login card, not an action. */
+.auth-lang { display: flex; justify-content: center; }
+.auth-lang .seg { display: inline-flex; border: 0; border-radius: 0; gap: .25rem; }
+.auth-lang .seg button { min-height: 44px; padding: 0 .75rem; background: transparent; border: 0; color: var(--muted); font-size: .8rem; font-weight: 400; }
+.auth-lang .seg button:hover { background: transparent; color: var(--text); text-decoration: underline; }
+.auth-lang .seg button.on { background: transparent; color: var(--text); font-weight: 500; text-decoration: underline; }
 .auth h1 { font-size: 1.3rem; }
 
 @media (max-width: 520px) {

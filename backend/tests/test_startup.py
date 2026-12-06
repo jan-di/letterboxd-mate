@@ -20,12 +20,13 @@ async def test_startup_applies_migrations():
                 " action_cinemas, actions,"
                 " kinoheld_cinemas, letterboxd_lists,"
                 " workspace_letterboxd_users, letterboxd_users,"
-                " workspace_members, workspaces, sessions, invites, users,"
+                " workspace_members, workspaces, oidc_flows, user_identities,"
+                " sessions, invites, users,"
                 " alembic_version CASCADE"
             )
         )
 
-    app = create_app(Settings(database_url=TEST_DB_URL, auto_migrate=True))
+    app = create_app(Settings(database_url=TEST_DB_URL, password_login=True, auto_migrate=True))
     async with app.router.lifespan_context(app):
         async with engine.connect() as conn:
             assert await conn.scalar(text("SELECT count(*) FROM users")) == 0

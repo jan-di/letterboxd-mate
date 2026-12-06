@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- OIDC single sign-on as a second login method, configurable via `MATE_OIDC_*`. Password login and OIDC can be enabled
+  independently (`MATE_PASSWORD_LOGIN`); a user can have both. Registration via invite works with either.
+- Profile page to set or change the password and to connect or disconnect SSO accounts.
+- Mock OIDC provider (`oidc-mock`) in the dev compose file.
+- After logging in, the user is redirected to the page they originally requested.
 - Workspaces with members and roles, and Letterboxd user management within a workspace.
 - Actions, including the cinema program action with cinema selection, migrated from letterboxd-followbot.
 - Settings for all action types.

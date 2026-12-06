@@ -26,6 +26,7 @@ from .db import make_engine, make_sessionmaker, wait_for_db
 from .kinoheld import KinoheldClient
 from .letterboxd import LetterboxdClient
 from .messaging.telegram_handler import make_bot
+from .services.oidc import OidcClient
 
 CSRF_HEADER = "x-mate-csrf"
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
@@ -60,6 +61,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.sessionmaker = make_sessionmaker(engine)
         yield
         await app.state.kinoheld.aclose()
+        if app.state.oidc is not None:
+            await app.state.oidc.aclose()
         if app.state.letterboxd is not None:
             await app.state.letterboxd.aclose()
         await engine.dispose()
@@ -67,6 +70,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app = FastAPI(title="letterboxd-mate", lifespan=lifespan)
     app.state.settings = settings
     app.state.login_limiter = AttemptLimiter()
+    app.state.oidc = OidcClient(settings) if settings.oidc_enabled else None
     app.state.kinoheld = KinoheldClient(url=settings.kinoheld_url)
     # None when no credentials are configured; routes needing it then answer 503.
     app.state.letterboxd = (

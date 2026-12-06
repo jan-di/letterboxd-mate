@@ -717,7 +717,9 @@ def test_bot_name_defaults_and_can_be_overridden(monkeypatch):
     monkeypatch.delenv("MATE_TELEGRAM_BOT_NAME", raising=False)
 
     def name(**kw) -> str:  # ignores a local .env
-        return Settings(_env_file=None, database_url="postgresql://x/y", **kw).telegram_bot_name
+        return Settings(
+            _env_file=None, database_url="postgresql://x/y", password_login=True, **kw
+        ).telegram_bot_name
 
     assert name() == "Letterboxd Mate"
     assert name(telegram_bot_name="Mate") == "Mate"

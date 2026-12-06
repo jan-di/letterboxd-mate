@@ -18,7 +18,7 @@ this document only says how they are presented.
 ## Always visible: who is logged in
 
 On every screen after login, a persistent header shows the **app name** and the **logged-in user**
-(username). The user element opens a menu with: language, log out. For [admins](admin.md) the header
+(username). The user element opens a menu with: language, profile, log out. For [admins](admin.md) the header
 also holds the entry button to the admin area (see below). On mobile the header is compact but still
 shows the username.
 
@@ -26,11 +26,19 @@ shows the username.
 
 | Screen | Route | Who | Content |
 | --- | --- | --- | --- |
-| Login / Register | `/login`, `/register` | anonymous | As today (registration via invite link only) |
+| Login / Register | `/login`, `/register` | anonymous | Offer the enabled [login methods](auth.md) (password form, OIDC button); registration via invite link only |
+| Profile | `/profile` | app user | Manage own login methods: password and OIDC connections, see [auth.md](auth.md#profile) |
 | Dashboard | `/` | app user | The Workspaces of the user, each with a preview of its feed; create a Workspace |
 | Workspace | `/workspaces/:id` | member | The Workspace's feed (the [app feed](channels.md#app-feed)) |
 | Workspace settings | `/workspaces/:id/settings` | member (Viewer: read-only) | Name, Letterboxd users, actions, channels, members |
 | Admin area | `/admin` | admin | See [Admin area](#admin-area) |
+
+### Login redirect
+
+When an anonymous visitor opens a page that needs a login, the app remembers the URL and returns to it
+after a successful login (by any method, including the OIDC round trip). Only paths inside the app are
+accepted as target. If the user may not see that page, the usual rules of that page apply (e.g. back to
+the Dashboard).
 
 ### Dashboard
 

@@ -12,6 +12,7 @@ import {
   Outlet,
   Route,
   RouterProvider,
+  useLocation,
   useRouteError,
 } from "react-router-dom";
 import { AuthProvider, useAuth } from "./auth";
@@ -21,6 +22,7 @@ import Admin from "./pages/Admin";
 import AdminTasks from "./pages/AdminTasks";
 import Home from "./pages/Home";
 import Login from "./pages/Login";
+import Profile from "./pages/Profile";
 import Register from "./pages/Register";
 import WorkspacePage from "./pages/Workspace";
 import WorkspaceSettings from "./pages/WorkspaceSettings";
@@ -29,8 +31,13 @@ import "./style.css";
 function RequireAuth({ children, admin }: { children: React.ReactNode; admin?: boolean }) {
   const { user, loading } = useAuth();
   const { t } = useI18n();
+  const location = useLocation();
   if (loading) return <p className="muted center">{t("common.loading")}</p>;
-  if (!user) return <Navigate to="/login" replace />;
+  // Remember the requested URL so Login can send the user back after signing in.
+  if (!user) {
+    const from = location.pathname + location.search + location.hash;
+    return <Navigate to="/login" replace state={{ from }} />;
+  }
   // Only a convenience; the API enforces admin rights.
   return admin && !user.is_admin ? <Navigate to="/" replace /> : children;
 }
@@ -92,6 +99,7 @@ const router = createBrowserRouter(
         }
       >
         <Route path="/" element={<Home />} />
+        <Route path="/profile" element={<Profile />} />
         <Route path="/workspaces/:id" element={<WorkspacePage />} />
         <Route path="/workspaces/:id/settings" element={<WorkspaceSettings />} />
       </Route>

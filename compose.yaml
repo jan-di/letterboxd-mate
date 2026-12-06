@@ -1,4 +1,4 @@
-# Local development: Postgres only. Data is bind-mounted under docker/data/ (gitignored);
+# Local development: Postgres and a mock SSO provider. Data is bind-mounted under docker/data/ (gitignored);
 # any tracked mount configs would live in docker/. Run the backend/frontend on the host (see README).
 services:
   db:
@@ -15,3 +15,19 @@ services:
       test: ["CMD-SHELL", "pg_isready -U mate"]
       interval: 5s
       retries: 10
+
+  # Mock OIDC provider to try the SSO login locally (personas: docker/oidc-mock/users.yaml).
+  # Plain http, the client secret is not verified; its /authorize page lets you pick the persona.
+  # Enable it in backend/.env (see .env.example): MATE_OIDC_ENABLED=true,
+  # MATE_OIDC_ISSUER=http://localhost:9091 (the address the browser uses), any client id/secret.
+  # Redirect URI used by the app: <MATE_PUBLIC_URL>/api/auth/oidc/callback.
+  oidc-mock:
+    image: ghcr.io/bluecatengineering/mock-oidc-provider:latest
+    # Published amd64-only; runs under emulation on arm64 hosts.
+    platform: linux/amd64
+    ports:
+      - "9091:80"
+    volumes:
+      - ./docker/oidc-mock/users.yaml:/config/users.yaml:ro
+    environment:
+      USERS_FILE: /config/users.yaml

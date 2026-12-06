@@ -76,6 +76,9 @@ function UserMenu() {
             <span className="label">{t("user.language")}</span>
             <LanguageSwitch />
           </div>
+          <Link to="/profile" className="btn secondary" onClick={() => setOpen(false)}>
+            {t("profile.menu")}
+          </Link>
           <button className="secondary" onClick={() => void logout()}>
             {t("user.logout")}
           </button>
@@ -199,7 +202,9 @@ export function AuthLayout({ children }: { children: ReactNode }) {
       <div className="card">
         <Logo />
         {children}
-        <LanguageSwitch />
+        <div className="auth-lang">
+          <LanguageSwitch />
+        </div>
       </div>
     </main>
   );
