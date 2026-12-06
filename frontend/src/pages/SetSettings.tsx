@@ -36,6 +36,8 @@ function Settings({ set, onChange }: { set: FilmSet; onChange: (w: FilmSet) => v
   const [usersVersion, setUsersVersion] = useState(0); // bumped when the Letterboxd users change
   const [members, setMembers] = useState<Member[]>([]);
   const [roleDraft, setRoleDraft] = useState<Record<string, Role>>({}); // user id -> changed role
+  const [removedIds, setRemovedIds] = useState<Set<string>>(new Set()); // marked for removal
+  const [addedMembers, setAddedMembers] = useState<NewMember[]>([]); // not added yet
   const [addingMember, setAddingMember] = useState(false);
   const [error, setError] = useState("");
 
@@ -57,18 +59,6 @@ function Settings({ set, onChange }: { set: FilmSet; onChange: (w: FilmSet) => v
     });
   }, [members]);
 
-  // Run a mutation, then refresh. A 404 means we lost access (e.g. removed ourselves).
-  async function act(fn: () => Promise<unknown>) {
-    setError("");
-    try {
-      await fn();
-      await loadMembers();
-    } catch (e) {
-      if (e instanceof ApiError && e.status === 404) navigate("/", { replace: true });
-      else fail(e);
-    }
-  }
-
   const renamed = name.trim() !== set.name;
   useDirtySection("general", {
     dirty: manager && renamed,
@@ -80,25 +70,79 @@ function Settings({ set, onChange }: { set: FilmSet; onChange: (w: FilmSet) => v
     },
   });
 
+  // The Set must keep a Manager (docs/spec/set.md): checked on the draft, so Save waits.
+  const managersLeft =
+    members.filter((m) => !removedIds.has(m.user_id) && (roleDraft[m.user_id] ?? m.role) === "manager").length +
+    addedMembers.filter((m) => m.role === "manager").length;
+  const membersDirty = Object.keys(roleDraft).length > 0 || removedIds.size > 0 || addedMembers.length > 0;
+
   useDirtySection("members", {
-    dirty: Object.keys(roleDraft).length > 0,
-    reset: () => setRoleDraft({}),
+    dirty: membersDirty,
+    issues: membersDirty && managersLeft === 0 ? [t("settings.noManager")] : [],
+    reset: () => {
+      setRoleDraft({});
+      setRemovedIds(new Set());
+      setAddedMembers([]);
+    },
     save: async () => {
-      const failed: Record<string, Role> = {};
+      const failedAdds: NewMember[] = [];
+      const failedRoles: Record<string, Role> = {};
+      const failedRemoves = new Set<string>();
       let message = "";
-      for (const [uid, role] of Object.entries(roleDraft)) {
+      const note = (e: unknown) => {
+        message ||= e instanceof ApiError ? e.message : t("common.requestFailed");
+      };
+      const self = user?.id;
+      // Order keeps a Manager at all times: add and promote first, demote and remove later,
+      // and ourselves last (afterwards we may lose access).
+      const selfLast = <T,>(items: T[], idOf: (x: T) => string) =>
+        [...items].sort((a, b) => Number(idOf(a) === self) - Number(idOf(b) === self));
+      const roles = Object.entries(roleDraft).filter(([uid]) => !removedIds.has(uid));
+      const steps: { uid: string; run: () => Promise<unknown>; failed: () => void }[] = [
+        ...roles
+          .filter(([, role]) => role === "manager")
+          .map(([uid, role]) => ({
+            uid,
+            run: () => api.setMemberRole(id, uid, role),
+            failed: () => (failedRoles[uid] = role),
+          })),
+        ...selfLast(
+          roles.filter(([, role]) => role !== "manager"),
+          ([uid]) => uid,
+        ).map(([uid, role]) => ({
+          uid,
+          run: () => api.setMemberRole(id, uid, role),
+          failed: () => (failedRoles[uid] = role),
+        })),
+        ...selfLast([...removedIds], (uid) => uid).map((uid) => ({
+          uid,
+          run: () => api.removeMember(id, uid),
+          failed: () => failedRemoves.add(uid),
+        })),
+      ];
+      for (const m of addedMembers) {
         try {
-          await api.setMemberRole(id, uid, role);
+          await api.addMember(id, m.username, m.role);
         } catch (e) {
-          if (e instanceof ApiError && e.status === 404) {
+          failedAdds.push(m);
+          note(e);
+        }
+      }
+      for (const step of steps) {
+        try {
+          await step.run();
+        } catch (e) {
+          if (step.uid === self && e instanceof ApiError && e.status === 404) {
             navigate("/", { replace: true }); // we lost access (e.g. demoted ourselves out)
             return;
           }
-          failed[uid] = role;
-          message ||= e instanceof ApiError ? e.message : t("common.requestFailed");
+          step.failed();
+          note(e);
         }
       }
-      setRoleDraft(failed);
+      setAddedMembers(failedAdds);
+      setRoleDraft(failedRoles);
+      setRemovedIds(failedRemoves);
       await loadMembers();
       if (message) throw new Error(message);
     },
@@ -161,45 +205,92 @@ function Settings({ set, onChange }: { set: FilmSet; onChange: (w: FilmSet) => v
           )}
         </div>
         <ul className="list">
-          {members.map((m) => (
-            <li key={m.user_id}>
-              <span>
-                {m.username}
-                {m.user_id === user?.id && <span className="muted"> {t("settings.you")}</span>}
-              </span>
-              {manager ? (
+          {members.map((m) => {
+            const gone = removedIds.has(m.user_id);
+            return (
+              <li key={m.user_id} className={gone ? "off" : undefined}>
                 <span className="row">
-                  <select
-                    value={roleDraft[m.user_id] ?? m.role}
-                    aria-label={t("settings.memberRole", { name: m.username })}
-                    onChange={(e) => {
-                      const role = e.target.value as Role;
-                      setRoleDraft((d) => {
-                        const { [m.user_id]: _, ...rest } = d;
-                        return role === m.role ? rest : { ...rest, [m.user_id]: role };
-                      });
-                    }}
-                  >
-                    <option value="manager">{t("role.manager")}</option>
-                    <option value="viewer">{t("role.viewer")}</option>
-                  </select>
-                  <button className="secondary" onClick={() => void act(() => api.removeMember(id, m.user_id))}>
-                    {t("common.remove")}
-                  </button>
+                  <span>
+                    {m.username}
+                    {m.user_id === user?.id && <span className="muted"> {t("settings.you")}</span>}
+                  </span>
                 </span>
-              ) : (
-                <span className="tag">{t(`role.${m.role}`)}</span>
-              )}
+                {gone && <span className="tag state">{t("settings.removed")}</span>}
+                {manager ? (
+                  <span className="row">
+                    {gone ? (
+                      <button
+                        className="secondary"
+                        onClick={() =>
+                          setRemovedIds((s) => {
+                            const next = new Set(s);
+                            next.delete(m.user_id);
+                            return next;
+                          })
+                        }
+                      >
+                        {t("settings.undo")}
+                      </button>
+                    ) : (
+                      <>
+                        <select
+                          value={roleDraft[m.user_id] ?? m.role}
+                          aria-label={t("settings.memberRole", { name: m.username })}
+                          onChange={(e) => {
+                            const role = e.target.value as Role;
+                            setRoleDraft((d) => {
+                              const { [m.user_id]: _, ...rest } = d;
+                              return role === m.role ? rest : { ...rest, [m.user_id]: role };
+                            });
+                          }}
+                        >
+                          <option value="manager">{t("role.manager")}</option>
+                          <option value="viewer">{t("role.viewer")}</option>
+                        </select>
+                        <button className="secondary" onClick={() => setRemovedIds((s) => new Set(s).add(m.user_id))}>
+                          {t("common.remove")}
+                        </button>
+                      </>
+                    )}
+                  </span>
+                ) : (
+                  <span className="tag">{t(`role.${m.role}`)}</span>
+                )}
+              </li>
+            );
+          })}
+          {addedMembers.map((m) => (
+            <li key={m.username}>
+              <span>{m.username}</span>
+              <span className="tag state">{t("settings.new")}</span>
+              <span className="row">
+                <select
+                  value={m.role}
+                  aria-label={t("settings.memberRole", { name: m.username })}
+                  onChange={(e) =>
+                    setAddedMembers((l) =>
+                      l.map((x) => (x.username === m.username ? { ...x, role: e.target.value as Role } : x)),
+                    )
+                  }
+                >
+                  <option value="manager">{t("role.manager")}</option>
+                  <option value="viewer">{t("role.viewer")}</option>
+                </select>
+                <button
+                  className="secondary"
+                  onClick={() => setAddedMembers((l) => l.filter((x) => x.username !== m.username))}
+                >
+                  {t("common.remove")}
+                </button>
+              </span>
             </li>
           ))}
         </ul>
         {addingMember && (
           <AddMemberDialog
-            setId={id}
-            onDone={() => {
-              setAddingMember(false);
-              void loadMembers().catch(fail);
-            }}
+            taken={[...members.map((m) => m.username), ...addedMembers.map((m) => m.username)]}
+            onAdd={(m) => setAddedMembers((l) => [...l, m])}
+            onDone={() => setAddingMember(false)}
           />
         )}
       </section>
@@ -218,8 +309,21 @@ function Settings({ set, onChange }: { set: FilmSet; onChange: (w: FilmSet) => v
   );
 }
 
-/** Modal: add an app user to the set by username. */
-function AddMemberDialog({ setId, onDone }: { setId: string; onDone: () => void }) {
+interface NewMember {
+  username: string;
+  role: Role;
+}
+
+/** Modal: add an app user to the draft by username (checked against the app when saving). */
+function AddMemberDialog({
+  taken,
+  onAdd,
+  onDone,
+}: {
+  taken: string[];
+  onAdd: (m: NewMember) => void;
+  onDone: () => void;
+}) {
   const { t } = useI18n();
   const dialog = useRef<HTMLDialogElement>(null);
   const close = () => dialog.current?.close(); // fires onClose, which hands control back
@@ -230,29 +334,21 @@ function AddMemberDialog({ setId, onDone }: { setId: string; onDone: () => void 
 
   const [username, setUsername] = useState("");
   const [role, setRole] = useState<Role>("viewer");
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
-  async function submit(e: FormEvent) {
+  function submit(e: FormEvent) {
     e.preventDefault();
-    setError("");
-    setBusy(true);
-    try {
-      await api.addMember(setId, username, role);
-      close();
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : t("common.requestFailed"));
-      setBusy(false);
+    const name = username.trim();
+    if (taken.some((x) => x.toLowerCase() === name.toLowerCase())) {
+      setError(t("settings.alreadyMember", { name }));
+      return;
     }
+    onAdd({ username: name, role });
+    close();
   }
 
   return (
-    <dialog
-      ref={dialog}
-      className="modal"
-      onClose={onDone}
-      {...backdrop}
-    >
+    <dialog ref={dialog} className="modal" onClose={onDone} {...backdrop}>
       <div className="title-row">
         <h1 className="disp">{t("settings.addMemberButton")}</h1>
         <button className="icon" aria-label={t("common.close")} onClick={close}>
@@ -276,7 +372,7 @@ function AddMemberDialog({ setId, onDone }: { setId: string; onDone: () => void 
             {error}
           </p>
         )}
-        <button disabled={busy || !username.trim()}>{t("settings.addMemberButton")}</button>
+        <button disabled={!username.trim()}>{t("settings.addMemberButton")}</button>
       </form>
     </dialog>
   );

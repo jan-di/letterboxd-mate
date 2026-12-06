@@ -17,6 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Deleting actions and removing channels are draft changes too (marked "Removed", with Undo, deleted on save).
+- Adding, removing and changing the role of members is part of the draft as well. Problems such as leaving the Set without a Manager are listed in the save bar, which disables "Save changes" until they are resolved.
+- Adding an action or a Letterboxd user and removing a Letterboxd user now only change the draft: they are created, removed and start running when the settings are saved, and "Reset changes" discards them.
+- A newly paired Telegram channel starts disabled and is switched on by saving the settings, so it no longer receives messages with default settings before it was configured.
 - "Show rank" of track actions is greyed out while the Set has no enabled Activity action, as it has no effect then.
 - The "Disconnect" button for an SSO connection is disabled when it is the only way to log in.
 

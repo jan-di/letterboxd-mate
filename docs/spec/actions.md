@@ -93,8 +93,8 @@ Configuration:
     group then shows that location, with or without text in the field, and a button returns to the
     text-based place.
   - Each result shows the cinema's picture (if it has one; see [kinoheld-api.md](kinoheld-api.md)),
-    name and city; hovering or tapping the city shows the full address. Picking a result **creates
-    one action for that cinema** right away; the selector stays open so several cinemas can be
+    name and city; hovering or tapping the city shows the full address. Picking a result **adds
+    one action for that cinema** to the draft (created when the Set's settings are saved); the selector stays open so several cinemas can be
     picked, and cinemas that already have an action of this Set are marked as added.
   - The selector is only available to Managers (it consumes API quota).
 - **Compare with**: which data of the active Letterboxd users the program is compared with,

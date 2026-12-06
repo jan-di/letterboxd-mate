@@ -79,15 +79,39 @@ def worker(app, settings, bot):
 
 
 async def pair(
-    owner, ws, worker, bot, chat=PRIVATE, kind="private", update_id=1, language_code=None
+    owner,
+    ws,
+    worker,
+    bot,
+    chat=PRIVATE,
+    kind="private",
+    update_id=1,
+    language_code=None,
+    enable=True,
 ):
-    """Connect `chat` to the set the way a person would; returns the pairing response."""
+    """Connect `chat` to the set the way a person would; returns the pairing response. A paired
+    channel starts disabled; unless `enable` is False it is switched on, as the web UI does."""
     r = await owner.post(f"/api/sets/{ws['id']}/channels/telegram/pairings", json={"chat": kind})
     assert r.status_code == 201, r.text
     pairing = r.json()
     bot.updates = [start_update(update_id, chat, pairing["command"], language_code)]
     await worker.pair_once(bot, None, poll_timeout=0)
+    if enable:
+        base = f"/api/sets/{ws['id']}/channels"
+        for c in (await owner.get(base)).json()["items"]:
+            if not c["enabled"]:
+                assert (
+                    await owner.patch(f"{base}/{c['id']}", json={"enabled": True})
+                ).status_code == 200
     return pairing
+
+
+async def test_paired_channel_starts_disabled(app, db, bot, worker):
+    owner = await login(app, db, "owner")
+    ws = await make_set(owner)
+    await pair(owner, ws, worker, bot, enable=False)
+    (channel,) = (await owner.get(f"/api/sets/{ws['id']}/channels")).json()["items"]
+    assert channel["enabled"] is False
 
 
 async def test_pairing_flow_private(app, db, bot, worker):

@@ -91,9 +91,25 @@ save button.
   the error.
 - **Leaving with unsaved changes asks first**: closing or reloading the tab uses the browser's own
   prompt, and navigating inside the app (links, back button, logging out) asks for confirmation.
-- Discrete operations stay **immediate** because they have their own dialog or confirmation: adding
-  or removing a member, adding or removing a Letterboxd user, adding or deleting an action, and
-  deleting the Set.
+- **Adding** an action or a Letterboxd user, and **removing** a Letterboxd user, are part of the
+  draft too: a new action appears as a block with the settings a new action starts with, a new
+  Letterboxd user is marked *New*, a removed one is struck through with an *Undo* button. Nothing
+  is created, deleted or run until the page is saved; *Reset changes* discards them. On saving,
+  actions and channels are saved before Letterboxd users are removed (which also changes their
+  selections). A new action or user can only be used in selections after it was saved.
+- A **channel** has to exist on the server to be paired, so connecting one stays immediate, but it
+  starts **disabled**; the block shows it as enabled in the draft, and it only receives messages
+  once the page is saved.
+- **Members** are part of the draft too: adding a member (by username), changing a role and removing
+  a member. Rules are checked on the draft: while the Set would be left **without a Manager**, the
+  bar lists the problem and **Save changes is disabled** (Reset stays available). A username that
+  does not exist is only found out when saving; that member then stays in the draft with the error.
+  Saving adds and promotes first and demotes and removes later, with the user's own changes last
+  (afterwards they may lose access).
+- **Deleting an action and removing a channel** are draft too: the block is marked *Removed* with an
+  *Undo* button and is deleted when the page is saved.
+- Only operations that are not settings stay **immediate**: sending a test message, and deleting
+  the whole Set (which asks for confirmation).
 
 ### Actions as building blocks
 
@@ -106,8 +122,8 @@ save button.
 - Blocks are ordered by type (Activity, Track list, Track dynamic list, Cinema program), within a
   type by title; equal titles keep the order of creation.
 - Managers add an action by choosing a predefined type. For types with an identifying setting the
-  next step is the selector; the action is created by picking. Other types are created
-  immediately. Reorder is not required. Managers can remove an action. Viewers can expand blocks
+  next step is the selector; the action is created by picking. Other types are added
+  to the draft immediately (and created when the page is saved). Reorder is not required. Managers can remove an action. Viewers can expand blocks
   but not change anything.
 - **Basic controls**, the same in every block, in one row (wrapping on narrow screens): the
   **enabled** switch and the **Users** control, a dropdown with "All" (default) and
@@ -120,11 +136,12 @@ save button.
   app's colours, not the system's look; browsers without support fall back to the system select.
 - **Cinema selector** (type `cinema_program`, see [actions.md](actions.md)): a modal with a single
   search field and a "use my location" button. Results are two groups (name matches, then nearby);
-  one tap creates one action for that cinema, and the modal stays open so several can be created.
+  one tap adds one action for that cinema to the draft (created when the page is saved), and the
+  modal stays open so several can be added.
   The block shows its cinema (picture, name, address) read-only.
 - **List selector** (type `track_list`): the modal has one field: a pasted `boxd.it` link is
   resolved on submit, other text is searched as you type; a pick is confirmed, then the action is
-  created. The block shows its list (name, owner, number of films) read-only.
+  added to the draft. The block shows its list (name, owner, number of films) read-only.
 - **Activity types** (type `activity`): checkbox section, one checkbox per option; any
   option, also the last one, can be unchecked.
 - **Dynamic list settings** (type `track_dynamic_list`): a select for the order and a number
@@ -148,8 +165,8 @@ save button.
   then shows when
   the last message was sent and its result (with the error) and holds,
   for Managers, the **test message** button (its result is shown in the block) and the remove
-  button (asks for confirmation). Managers add channels with the assistant. Adding, removing and
-  testing are immediate operations; enabled, language and users are part of the draft.
+  button. Managers add channels with the assistant. Testing is immediate, removing is part of the draft; enabled, language and users are part of the draft, and a channel that was
+  just connected starts disabled until the draft is saved.
 - **Add assistant** (a modal): step 1, choose the channel type (Telegram so far); step 2, for
   Telegram choose *private chat* or *group*. Step 3 shows the numbered instructions for the
   choice, the link to open (button), the bot's name and the fallback command (`/pair …`) with a copy button, and a status

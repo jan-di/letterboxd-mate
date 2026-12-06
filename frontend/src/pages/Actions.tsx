@@ -5,11 +5,11 @@ import {
   ApiError,
   type Action,
   type ActionChanges,
-  type ActionCreate,
   type ActionType,
   type ActivityType,
   type Cinema,
   type CompareWith,
+  type LetterboxdList,
   type LetterboxdUser,
   type ListSort,
   type FilmSet,
@@ -73,6 +73,33 @@ export function actionTitle(action: Action, t: I18n["t"], draftCount?: number): 
   return t(`actions.type.${action.type}`);
 }
 
+const isNew = (a: Action) => a.id.startsWith("new:");
+let newCounter = 0;
+
+/** An action that was added but not created yet, with the settings a new action starts with
+ * (the same as the server's, docs/spec/actions.md). */
+function newAction(type: ActionType, what: { cinema?: Cinema; list?: LetterboxdList } = {}): Action {
+  const tracks = type === "track_list" || type === "track_dynamic_list";
+  return {
+    id: `new:${++newCounter}`,
+    type,
+    enabled: true,
+    compare_with: type === "cinema_program" ? ["watchlist"] : null,
+    min_rating: null,
+    cinema: what.cinema ?? null,
+    activity_types: type === "activity" ? [...ACTIVITY_TYPES] : null,
+    list: what.list ?? null,
+    track_next_unwatched: tracks ? true : null,
+    show_rank: tracks ? true : null,
+    sort: type === "track_dynamic_list" ? "popularity" : null,
+    limit: type === "track_dynamic_list" ? 100 : null,
+    letterboxd_users: null,
+    last_attempt_at: null,
+    last_ok: null,
+    last_error: null,
+  };
+}
+
 /** The set's actions as stacked, collapsed-by-default blocks (docs/spec/ui.md). */
 export default function Actions({
   set,
@@ -88,7 +115,8 @@ export default function Actions({
   const [users, setUsers] = useState<LetterboxdUser[]>([]);
   const [open, setOpen] = useState<Set<string>>(new Set());
   const [step, setStep] = useState<"type" | "cinema" | "list" | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [removed, setRemoved] = useState<Set<string>>(new Set()); // marked for deletion, not deleted yet
+  const [pending, setPending] = useState<Action[]>([]); // added, not created yet (ids "new:...")
   const [error, setError] = useState("");
 
   const fail = useCallback(
@@ -102,21 +130,10 @@ export default function Actions({
       .catch(fail);
   }, [id, usersVersion, fail]);
 
-  /** Create an action. Returns an error message, or "" if it worked (selectors show it). */
-  async function create(body: ActionCreate): Promise<string> {
-    if (busy) return "";
-    setError("");
-    setBusy(true);
-    try {
-      const action = await api.createAction(id, body);
-      setActions((list) => [...(list ?? []), action]);
-      setOpen((s) => new Set(s).add(action.id)); // show the new block's settings right away
-      return "";
-    } catch (e) {
-      return e instanceof ApiError ? e.message : t("common.requestFailed");
-    } finally {
-      setBusy(false);
-    }
+  /** Add an action to the draft; it is created (with its settings) when the page is saved. */
+  function add(preview: Action) {
+    setPending((list) => [...list, preview]);
+    setOpen((s) => new Set(s).add(preview.id)); // show the new block's settings right away
   }
 
   function pick(type: ActionType) {
@@ -124,7 +141,7 @@ export default function Actions({
     else if (type === "track_list") setStep("list");
     else {
       setStep(null);
-      void create({ type }).then((message) => message && setError(message));
+      add(newAction(type));
     }
   }
 
@@ -140,7 +157,7 @@ export default function Actions({
       <div className="title-row">
         <h2 className="disp">{t("actions.title")}</h2>
         {manager && (
-          <button disabled={busy} onClick={() => setStep("type")}>
+          <button onClick={() => setStep("type")}>
             <Plus /> {t("actions.add")}
           </button>
         )}
@@ -149,15 +166,15 @@ export default function Actions({
       {step === "cinema" && (
         <CinemaSelector
           setId={id}
-          selected={new Set(actions?.flatMap((a) => (a.cinema ? [a.cinema.id] : [])))}
-          onAdd={(c) => create({ type: "cinema_program", cinema_id: c.id })}
+          selected={new Set([...(actions ?? []), ...pending].flatMap((a) => (a.cinema ? [a.cinema.id] : [])))}
+          onAdd={async (c) => (add(newAction("cinema_program", { cinema: c })), "")}
           onClose={() => setStep(null)}
         />
       )}
       {step === "list" && (
         <ListSelector
           setId={id}
-          onSelect={(l) => create({ type: "track_list", list_id: l.id })}
+          onSelect={async (l) => (add(newAction("track_list", { list: l })), "")}
           onClose={() => setStep(null)}
         />
       )}
@@ -166,20 +183,40 @@ export default function Actions({
           {error}
         </p>
       )}
-      {actions?.length === 0 && <p className="muted">{t("actions.empty")}</p>}
+      {actions?.length === 0 && pending.length === 0 && <p className="muted">{t("actions.empty")}</p>}
       <div className="action-list">
-        {sortActions(actions ?? [], t).map((a) => (
+        {sortActions([...(actions ?? []), ...pending], t).map((a) => (
           <ActionBlock
             key={a.id}
             setId={id}
             action={a}
+            isNew={isNew(a)}
+            removed={removed.has(a.id)}
+            onMarkRemoved={() => setRemoved((r) => new Set(r).add(a.id))}
+            onRestore={() =>
+              setRemoved((r) => {
+                const next = new Set(r);
+                next.delete(a.id);
+                return next;
+              })
+            }
             users={users}
             manager={manager}
-            hasActivityAction={(actions ?? []).some((x) => x.type === "activity" && x.enabled)}
+            hasActivityAction={[...(actions ?? []), ...pending].some(
+              (x) => x.type === "activity" && x.enabled && !removed.has(x.id),
+            )}
             open={open.has(a.id)}
             onToggle={() => toggle(a.id)}
             onChange={(next) => setActions((list) => list?.map((x) => (x.id === next.id ? next : x)) ?? null)}
-            onRemoved={() => setActions((list) => list?.filter((x) => x.id !== a.id) ?? null)}
+            onCreated={(created) => {
+              setPending((list) => list.filter((x) => x.id !== a.id));
+              setActions((list) => [...(list ?? []), created]);
+              setOpen((s) => (s.has(a.id) ? new Set(s).add(created.id) : s));
+            }}
+            onRemoved={() => {
+              setPending((list) => list.filter((x) => x.id !== a.id));
+              setActions((list) => list?.filter((x) => x.id !== a.id) ?? null);
+            }}
           />
         ))}
       </div>
@@ -299,33 +336,42 @@ class NoUsersError extends Error {}
 function ActionBlock({
   setId,
   action,
+  isNew,
+  removed,
+  onMarkRemoved,
+  onRestore,
   users,
   manager,
   hasActivityAction,
   open,
   onToggle,
   onChange,
+  onCreated,
   onRemoved,
 }: {
   setId: string;
   action: Action;
+  isNew: boolean; // added in this draft: created on save, discarded by reset
+  removed: boolean; // marked for deletion: deleted on save, restored by reset
+  onMarkRemoved: () => void;
+  onRestore: () => void;
   users: LetterboxdUser[]; // the set's Letterboxd users
   manager: boolean;
   hasActivityAction: boolean; // the set has an enabled Activity action (else Show rank has no effect)
   open: boolean;
   onToggle: () => void;
   onChange: (a: Action) => void;
+  onCreated: (a: Action) => void;
   onRemoved: () => void;
 }) {
   const { t } = useI18n();
   const [draft, setDraft] = useState<Draft>(() => draftOf(action));
-  const [error, setError] = useState("");
   const bodyId = `action-${action.id}`;
 
   // Users removed from the set meanwhile are not part of a selection any more.
   const userIds = draft.user_ids && draft.user_ids.filter((x) => users.some((u) => u.id === x));
   const changes = changesOf(action, draft);
-  const dirty = Object.values(changes).some(Boolean);
+  const dirty = isNew || removed || Object.values(changes).some(Boolean);
 
   // A reload (e.g. after a Letterboxd user was removed) updates blocks without unsaved edits.
   const dirtyNow = useRef(dirty);
@@ -336,8 +382,16 @@ function ActionBlock({
 
   useDirtySection(`action:${action.id}`, {
     dirty,
-    reset: () => setDraft(draftOf(action)),
+    reset: () => {
+      if (isNew) onRemoved();
+      else (onRestore(), setDraft(draftOf(action)));
+    },
     save: async () => {
+      if (removed) {
+        await api.deleteAction(setId, action.id);
+        onRemoved();
+        return;
+      }
       // One request with only what differs; the server answers with the action as stored.
       let body: ActionChanges;
       try {
@@ -348,21 +402,27 @@ function ActionBlock({
         if (e instanceof NoUsersError) throw new Error(t("users.atLeastOne"));
         throw e;
       }
+      if (isNew) {
+        // Created with the server's defaults, then the draft's differences are applied.
+        const created = await api.createAction(setId, {
+          type: action.type,
+          ...(action.cinema ? { cinema_id: action.cinema.id } : {}),
+          ...(action.list ? { list_id: action.list.id } : {}),
+        });
+        onCreated(created);
+        const rest = requestOf(draft, changesOf(created, draft), userIds);
+        if (Object.keys(rest).length > 0) onChange(await api.updateAction(setId, created.id, rest));
+        return;
+      }
       const next = await api.updateAction(setId, action.id, body);
       onChange(next);
       setDraft(draftOf(next));
     },
   });
 
-  async function remove() {
-    if (!confirm(t("actions.deleteConfirm", { name: title }))) return;
-    setError("");
-    try {
-      await api.deleteAction(setId, action.id);
-      onRemoved();
-    } catch (e) {
-      setError(e instanceof ApiError ? e.message : t("common.requestFailed"));
-    }
+  function remove() {
+    if (isNew) onRemoved(); // never created: just discard
+    else onMarkRemoved();
   }
 
   const title = actionTitle(action, t, draft.activity_types.length);
@@ -380,7 +440,7 @@ function ActionBlock({
   }
 
   return (
-    <article className={`action-block${open ? " open" : ""}${draft.enabled ? "" : " off"}`}>
+    <article className={`action-block${open ? " open" : ""}${draft.enabled && !removed ? "" : " off"}`}>
       <button
         className="action-head"
         aria-expanded={open}
@@ -399,7 +459,9 @@ function ActionBlock({
           )}
         </span>
         {userIds && <AvatarStack users={users.filter((u) => userIds.includes(u.id))} />}
-        {!draft.enabled ? (
+        {removed ? (
+          <span className="tag state">{t("settings.removed")}</span>
+        ) : !draft.enabled ? (
           <span className="tag state">{t("actions.disabled")}</span>
         ) : (
           <span className={`tag state${action.last_ok === false ? " bad" : " on"}`}>
@@ -550,16 +612,17 @@ function ActionBlock({
               {action.last_ok ? t("channels.ok") : t("channels.failedWith", { error: action.last_error ?? "" })}
             </p>
           )}
-          {error && (
-            <p className="error" role="alert">
-              {error}
-            </p>
-          )}
           {manager && (
             <div className="end">
-              <button className="danger" onClick={() => void remove()}>
-                {t("actions.delete")}
-              </button>
+              {removed ? (
+                <button className="secondary" onClick={onRestore}>
+                  {t("settings.undo")}
+                </button>
+              ) : (
+                <button className="danger" onClick={remove}>
+                  {t("actions.delete")}
+                </button>
+              )}
             </div>
           )}
         </div>

@@ -299,6 +299,9 @@ async def handle_update(
             type="telegram",
             destination=str(chat.id),
             language=lang,
+            # Pairing only connects the chat; the channel receives nothing until the manager
+            # saved its settings (the web UI turns it on with the save bar).
+            enabled=False,
         )
         db.add(channel)
     channel.chat_type = chat.type

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { api, ApiError, type LetterboxdUser, type FilmSet } from "../api";
+import { useDirtySection } from "../components/Dirty";
 import { Plus } from "../components/icons";
 import { useBackdropClose } from "../components/useBackdropClose";
 import { useI18n } from "../i18n";
@@ -41,18 +42,21 @@ function UserLabel({ user }: { user: LetterboxdUser }) {
   );
 }
 
-/** The set's Letterboxd users, plus (for managers) the assistant to add one. */
+/** The set's Letterboxd users, plus (for managers) the assistant to add one. Adding and removing
+ * only change a draft; the changes are persisted with the save bar (docs/spec/ui.md). */
 export default function LetterboxdUsers({
   set,
   onChange,
 }: {
   set: FilmSet;
-  onChange?: () => void; // after a user was added or removed
+  onChange?: () => void; // after users were added or removed
 }) {
   const { t } = useI18n();
   const id = set.id;
   const manager = set.role === "manager";
   const [users, setUsers] = useState<LetterboxdUser[]>([]);
+  const [added, setAdded] = useState<LetterboxdUser[]>([]); // picked, not saved yet
+  const [removed, setRemoved] = useState<Set<string>>(new Set()); // marked for removal, not saved yet
   const [adding, setAdding] = useState(false);
   const [error, setError] = useState("");
 
@@ -62,17 +66,64 @@ export default function LetterboxdUsers({
     load().catch(fail);
   }, [load]);
 
-  async function remove(u: LetterboxdUser) {
-    if (!confirm(t("lb.removeConfirm", { name: u.display_name, username: u.username }))) return;
-    setError("");
-    try {
-      await api.removeLetterboxdUser(id, u.id);
+  useDirtySection("letterboxd-users", {
+    dirty: added.length > 0 || removed.size > 0,
+    order: 10, // after actions and channels: removing a user also changes their selections
+    reset: () => {
+      setAdded([]);
+      setRemoved(new Set());
+    },
+    save: async () => {
+      const failedAdds: LetterboxdUser[] = [];
+      const failedRemoves = new Set<string>();
+      let message = "";
+      const note = (e: unknown) => {
+        message ||= e instanceof ApiError ? e.message : t("common.requestFailed");
+      };
+      for (const uid of removed) {
+        try {
+          await api.removeLetterboxdUser(id, uid);
+        } catch (e) {
+          failedRemoves.add(uid);
+          note(e);
+        }
+      }
+      for (const u of added) {
+        try {
+          await api.addLetterboxdUser(id, u.id);
+        } catch (e) {
+          failedAdds.push(u);
+          note(e);
+        }
+      }
+      setAdded(failedAdds);
+      setRemoved(failedRemoves);
       await load();
       onChange?.();
-    } catch (e) {
-      fail(e);
-    }
+      if (message) throw new Error(message);
+    },
+  });
+
+  function remove(u: LetterboxdUser) {
+    if (added.some((x) => x.id === u.id)) setAdded((l) => l.filter((x) => x.id !== u.id));
+    else setRemoved((s) => new Set(s).add(u.id));
   }
+  const undoRemove = (uid: string) =>
+    setRemoved((s) => {
+      const next = new Set(s);
+      next.delete(uid);
+      return next;
+    });
+  function pick(u: LetterboxdUser) {
+    if (removed.has(u.id)) undoRemove(u.id);
+    else setAdded((l) => [...l, u]);
+  }
+
+  const shown = [
+    ...users.map((u) => ({ user: u, isNew: false })),
+    ...added.filter((u) => !users.some((x) => x.id === u.id)).map((u) => ({ user: u, isNew: true })),
+  ];
+  const present = new Set(shown.filter((x) => !removed.has(x.user.id)).map((x) => x.user.id));
 
   return (
     <section className="panel">
@@ -84,32 +135,31 @@ export default function LetterboxdUsers({
           </button>
         )}
       </div>
-      {users.length === 0 && <p className="muted">{t("lb.none")}</p>}
+      {shown.length === 0 && <p className="muted">{t("lb.none")}</p>}
       <ul className="list">
-        {users.map((u) => (
-          <li key={u.id}>
-            <UserLabel user={u} />
-            {manager && (
-              <button className="secondary" onClick={() => void remove(u)}>
-                {t("common.remove")}
-              </button>
-            )}
-          </li>
-        ))}
+        {shown.map(({ user: u, isNew }) => {
+          const gone = removed.has(u.id);
+          return (
+            <li key={u.id} className={gone ? "off" : undefined}>
+              <UserLabel user={u} />
+              {isNew && <span className="tag state">{t("lb.new")}</span>}
+              {gone && <span className="tag state">{t("lb.removed")}</span>}
+              {manager &&
+                (gone ? (
+                  <button className="secondary" onClick={() => undoRemove(u.id)}>
+                    {t("lb.undo")}
+                  </button>
+                ) : (
+                  <button className="secondary" onClick={() => remove(u)}>
+                    {t("common.remove")}
+                  </button>
+                ))}
+            </li>
+          );
+        })}
       </ul>
       {error && <p className="error">{error}</p>}
-      {adding && (
-        <AddAssistant
-          setId={id}
-          existing={new Set(users.map((u) => u.id))}
-          onDone={() => {
-            setAdding(false);
-            void load()
-              .then(() => onChange?.())
-              .catch(fail);
-          }}
-        />
-      )}
+      {adding && <AddAssistant setId={id} existing={present} onPick={pick} onDone={() => setAdding(false)} />}
     </section>
   );
 }
@@ -118,10 +168,12 @@ export default function LetterboxdUsers({
 function AddAssistant({
   setId,
   existing,
+  onPick,
   onDone,
 }: {
   setId: string;
   existing: Set<string>;
+  onPick: (u: LetterboxdUser) => void; // the user was confirmed: add it to the draft
   onDone: () => void;
 }) {
   const { t } = useI18n();
@@ -177,17 +229,10 @@ function AddAssistant({
     }
   }
 
-  async function confirm() {
+  function confirm() {
     if (!picked) return;
-    setError("");
-    setBusy(true);
-    try {
-      await api.addLetterboxdUser(setId, picked.id);
-      close();
-    } catch (err) {
-      fail(err);
-      setBusy(false);
-    }
+    onPick(picked);
+    close();
   }
 
   return (
@@ -211,7 +256,7 @@ function AddAssistant({
           {existing.has(picked.id) && <p className="muted">{t("lb.already")}</p>}
           {error && <p className="error">{error}</p>}
           <div className="row">
-            <button disabled={busy || existing.has(picked.id)} onClick={() => void confirm()}>
+            <button disabled={existing.has(picked.id)} onClick={confirm}>
               {t("common.add")}
             </button>
             <button className="secondary" onClick={() => setPicked(null)}>

@@ -16,7 +16,9 @@ that take it. There is no per-action or per-message channel selection. (A later 
 it; not now.) Like [actions](actions.md#letterboxd-users-per-action), an external channel has two
 basic settings:
 
-- **Enabled** (default yes). A disabled channel receives nothing; deliveries that were already
+- **Enabled** (default yes, except that a Telegram channel starts disabled when it is paired and
+  is switched on when the manager saves its settings in the web UI, so that it does not receive
+  anything before it was configured). A disabled channel receives nothing; deliveries that were already
   enqueued are dropped. The app feed cannot be disabled.
 - **Letterboxd users**: by default the channel takes messages about **all** of the Set's
   [Letterboxd users](letterboxd-users.md); optionally it is restricted to a selected **subset**, and

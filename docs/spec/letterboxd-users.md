@@ -25,7 +25,9 @@ Accepted URLs: `https://boxd.it/<id>` (the path is the Letterboxd id) and profil
 `https://letterboxd.com/<username>/` (see [letterboxd-api.md](letterboxd-api.md)). Search needs at
 least 2 characters and is only available to Managers (it consumes API quota).
 
-In both cases the resolved user is shown (name, avatar) for confirmation before it is added.
+In both cases the resolved user is shown (name, avatar) for confirmation before it is added. Adding
+(and removing) only changes the page's draft; it takes effect when the settings are saved
+([ui.md](ui.md#editing-and-unsaved-changes)).
 
 ## Data access
 

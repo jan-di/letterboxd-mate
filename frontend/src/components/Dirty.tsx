@@ -19,6 +19,10 @@ import { useI18n } from "../i18n";
  */
 export interface DirtySection {
   dirty: boolean;
+  /** Sections are saved in ascending order (default 0). */
+  order?: number;
+  /** Problems that prevent saving (user-readable); shown in the bar, which disables Save. */
+  issues?: string[];
   /** Persist the draft. Rejects (with a user-readable message) if it could not be saved. */
   save: () => Promise<void>;
   /** Throw the draft away. */
@@ -36,11 +40,15 @@ export function DirtyProvider({ children }: { children: ReactNode }) {
   const { t } = useI18n();
   const sections = useRef(new Map<string, DirtySection>());
   const [count, setCount] = useState(0);
+  const [issues, setIssues] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
   const changed = useCallback(() => {
-    setCount([...sections.current.values()].filter((s) => s.dirty).length);
+    const dirtySections = [...sections.current.values()].filter((s) => s.dirty);
+    setCount(dirtySections.length);
+    const all = [...new Set(dirtySections.flatMap((s) => s.issues ?? []))];
+    setIssues((old) => (old.join("\n") === all.join("\n") ? old : all));
   }, []);
   const report = useCallback(
     (key: string, section: DirtySection | null) => {
@@ -54,10 +62,14 @@ export function DirtyProvider({ children }: { children: ReactNode }) {
   const dirty = count > 0;
 
   async function save() {
+    if (issues.length > 0) return;
     setSaving(true);
     setError("");
     const messages = new Set<string>();
-    for (const section of [...sections.current.values()].filter((s) => s.dirty)) {
+    const dirtySections = [...sections.current.values()]
+      .filter((s) => s.dirty)
+      .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+    for (const section of dirtySections) {
       try {
         await section.save();
       } catch (e) {
@@ -101,6 +113,11 @@ export function DirtyProvider({ children }: { children: ReactNode }) {
         <div className="dirty-bar" role="region" aria-label={t("dirty.title")}>
           <div className="dirty-text">
             <strong>{t("dirty.title")}</strong>
+            {issues.map((issue) => (
+              <span className="error" key={issue}>
+                {issue}
+              </span>
+            ))}
             {error && (
               <span className="error" role="alert">
                 {error}
@@ -111,7 +128,7 @@ export function DirtyProvider({ children }: { children: ReactNode }) {
             <button className="secondary" disabled={saving || !dirty} onClick={reset}>
               {t("dirty.reset")}
             </button>
-            <button disabled={saving || !dirty} onClick={() => void save()}>
+            <button disabled={saving || !dirty || issues.length > 0} onClick={() => void save()}>
               {saving ? t("dirty.saving") : t("dirty.save")}
             </button>
           </span>
@@ -133,11 +150,18 @@ export function useDirtySection(key: string, section: DirtySection) {
       get dirty() {
         return latest.current.dirty;
       },
+      get issues() {
+        return latest.current.issues;
+      },
+      get order() {
+        return latest.current.order;
+      },
       save: () => latest.current.save(),
       reset: () => latest.current.reset(),
     });
     return () => registry.report(key, null);
   }, [registry, key]);
 
-  useEffect(() => registry.changed(), [registry, section.dirty]);
+  const issueKey = (section.issues ?? []).join("\n");
+  useEffect(() => registry.changed(), [registry, section.dirty, issueKey]);
 }

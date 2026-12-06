@@ -234,6 +234,7 @@ th { color: var(--muted); font-weight: 500; font-size: .8rem; text-transform: up
   background: repeating-linear-gradient(135deg, var(--text) 0 10px, var(--bg) 10px 20px);
 }
 .action-block.off .action-title { opacity: .65; }
+.list li.off > .row { opacity: .55; text-decoration: line-through; }
 .action-head {
   display: flex; align-items: center; gap: .75rem; width: 100%; min-height: 56px; padding: .5rem 1rem;
   background: transparent; color: var(--text); text-align: left; border-radius: 0; font-weight: 500;

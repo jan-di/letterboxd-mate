@@ -11,7 +11,8 @@ import { UsersList, UsersMode } from "./Actions";
 type TestState = { state: "sending" } | { state: "ok" } | { state: "failed"; error: string };
 
 /** The set's external channels (the feed is not listed), see docs/spec/ui.md#channels.
- * Adding, removing and testing are immediate; enabled and users are a draft saved with the bar. */
+ * Only testing is immediate; removing, and a paired channel starts disabled and, like enabled, language and
+ * users, is a draft saved with the bar. */
 export default function Channels({
   set,
   usersVersion,
@@ -27,6 +28,8 @@ export default function Channels({
   const [adding, setAdding] = useState(false);
   const [tests, setTests] = useState<Record<string, TestState>>({});
   const [open, setOpen] = useState<Set<string>>(new Set());
+  const [removed, setRemoved] = useState<Set<string>>(new Set()); // marked for removal, not removed yet
+  const [fresh, setFresh] = useState<Set<string>>(new Set()); // paired in this visit, to be switched on
   const [error, setError] = useState("");
 
   const toggle = (channelId: string) =>
@@ -57,17 +60,6 @@ export default function Channels({
     await load().catch(() => undefined); // shows the new "last message"
   }
 
-  async function remove(c: Channel) {
-    if (!confirm(t("channels.removeConfirm", { name: c.title }))) return;
-    setError("");
-    try {
-      await api.deleteChannel(id, c.id);
-      await load();
-    } catch (e) {
-      setError(message(e));
-    }
-  }
-
   return (
     <section className="panel">
       <div className="title-row">
@@ -92,13 +84,23 @@ export default function Channels({
             key={c.id}
             setId={id}
             channel={c}
+            fresh={fresh.has(c.id)}
             users={users}
             manager={manager}
             open={open.has(c.id)}
             onToggle={() => toggle(c.id)}
             result={tests[c.id]}
             onTest={() => void test(c)}
-            onRemove={() => void remove(c)}
+            removed={removed.has(c.id)}
+            onRemove={() => setRemoved((r) => new Set(r).add(c.id))}
+            onRestore={() =>
+              setRemoved((r) => {
+                const next = new Set(r);
+                next.delete(c.id);
+                return next;
+              })
+            }
+            onRemoved={() => void load().catch((e) => setError(message(e)))}
             onChange={(next) =>
               setList((l) => (l ? { ...l, items: l.items.map((x) => (x.id === next.id ? next : x)) } : l))
             }
@@ -108,6 +110,10 @@ export default function Channels({
       {adding && (
         <AddChannelDialog
           setId={id}
+          onPaired={(channel) => {
+            setFresh((s) => new Set(s).add(channel.id));
+            setOpen((s) => new Set(s).add(channel.id));
+          }}
           onClose={() => {
             setAdding(false);
             void load().catch((e) => setError(message(e)));
@@ -124,34 +130,42 @@ interface Draft {
   user_ids: string[] | null; // null: all users of the set
 }
 
-const draftOf = (c: Channel): Draft => ({ enabled: c.enabled, language: c.language, user_ids: c.letterboxd_users?.map((u) => u.id) ?? null });
+const draftOf = (c: Channel, fresh = false): Draft => ({ enabled: fresh || c.enabled, language: c.language, user_ids: c.letterboxd_users?.map((u) => u.id) ?? null });
 const sameSet = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x));
 
 function ChannelBlock({
   setId,
   channel: c,
+  fresh,
   users,
   manager,
   open,
   onToggle,
   result,
   onTest,
+  removed,
   onRemove,
+  onRestore,
+  onRemoved,
   onChange,
 }: {
   setId: string;
   channel: Channel;
+  fresh: boolean; // just paired: starts disabled on the server, the draft switches it on
   users: LetterboxdUser[]; // the set's Letterboxd users
   manager: boolean;
   open: boolean;
   onToggle: () => void;
   result: TestState | undefined;
   onTest: () => void;
+  removed: boolean; // marked for removal: removed on save, restored by reset
   onRemove: () => void;
+  onRestore: () => void;
+  onRemoved: () => void; // after it was removed on the server
   onChange: (c: Channel) => void;
 }) {
   const { t } = useI18n();
-  const [draft, setDraft] = useState<Draft>(() => draftOf(c));
+  const [draft, setDraft] = useState<Draft>(() => draftOf(c, fresh));
   const bodyId = `channel-${c.id}`;
   const chat = c.chat_type ? t(`channels.chat.${c.chat_type}` as never) : "";
 
@@ -163,7 +177,7 @@ function ChannelBlock({
     language: draft.language !== c.language,
     users: (draft.user_ids === null) !== (stored === null) || (!!draft.user_ids && !sameSet(draft.user_ids, stored ?? [])),
   };
-  const dirty = changed.enabled || changed.language || changed.users;
+  const dirty = removed || changed.enabled || changed.language || changed.users;
 
   // A reload (e.g. after a Letterboxd user was removed) updates blocks without unsaved edits.
   const dirtyNow = useRef(dirty);
@@ -174,8 +188,16 @@ function ChannelBlock({
 
   useDirtySection(`channel:${c.id}`, {
     dirty,
-    reset: () => setDraft(draftOf(c)),
+    reset: () => {
+      onRestore();
+      setDraft(draftOf(c, false));
+    },
     save: async () => {
+      if (removed) {
+        await api.deleteChannel(setId, c.id);
+        onRemoved();
+        return;
+      }
       if (changed.users && userIds?.length === 0) throw new Error(t("users.atLeastOne"));
       const next = await api.updateChannel(setId, c.id, {
         ...(changed.enabled ? { enabled: draft.enabled } : {}),
@@ -188,7 +210,7 @@ function ChannelBlock({
   });
 
   return (
-    <article className={`action-block${open ? " open" : ""}${draft.enabled ? "" : " off"}`}>
+    <article className={`action-block${open ? " open" : ""}${draft.enabled && !removed ? "" : " off"}`}>
       <button
         className="action-head"
         aria-expanded={open}
@@ -205,7 +227,9 @@ function ChannelBlock({
           </span>
         </span>
         {userIds && <AvatarStack users={users.filter((u) => userIds.includes(u.id))} />}
-        {draft.enabled ? (
+        {removed ? (
+          <span className="tag state">{t("settings.removed")}</span>
+        ) : draft.enabled ? (
           <span className={`tag state${c.last_ok === true ? " on" : c.last_ok === false ? " bad" : ""}`}>
             {c.last_ok === null ? t("channels.never") : c.last_ok ? t("channels.ok") : t("channels.failed")}
           </span>
@@ -282,9 +306,15 @@ function ChannelBlock({
               <button className="secondary" disabled={result?.state === "sending"} onClick={onTest}>
                 {t("channels.test")}
               </button>
-              <button className="danger" onClick={onRemove}>
-                {t("channels.remove")}
-              </button>
+              {removed ? (
+                <button className="secondary" onClick={onRestore}>
+                  {t("settings.undo")}
+                </button>
+              ) : (
+                <button className="danger" onClick={onRemove}>
+                  {t("channels.remove")}
+                </button>
+              )}
             </div>
           )}
         </div>
@@ -297,7 +327,15 @@ const POLL_MS = 2000;
 
 /** The assistant that connects a Telegram chat: choose the kind, follow the steps, wait for the
  * bot to hear from the chat (docs/spec/channels.md#pairing-adding-a-channel). */
-function AddChannelDialog({ setId, onClose }: { setId: string; onClose: () => void }) {
+function AddChannelDialog({
+  setId,
+  onPaired,
+  onClose,
+}: {
+  setId: string;
+  onPaired: (channel: Channel) => void;
+  onClose: () => void;
+}) {
   const { t } = useI18n();
   const dialog = useRef<HTMLDialogElement>(null);
   const close = () => dialog.current?.close(); // fires onClose, which hands control back
@@ -366,6 +404,7 @@ function AddChannelDialog({ setId, onClose }: { setId: string; onClose: () => vo
         <Pairing
           setId={setId}
           pairing={pairing}
+          onPaired={onPaired}
           onRestart={() => {
             setPairing(null);
             setStep("chat");
@@ -385,11 +424,13 @@ function AddChannelDialog({ setId, onClose }: { setId: string; onClose: () => vo
 function Pairing({
   setId,
   pairing,
+  onPaired,
   onRestart,
   onDone,
 }: {
   setId: string;
   pairing: TelegramPairing;
+  onPaired: (channel: Channel) => void;
   onRestart: () => void;
   onDone: () => void;
 }) {
@@ -398,6 +439,10 @@ function Pairing({
   const [now, setNow] = useState(() => Date.now());
   const [copied, setCopied] = useState(false);
   const finished = status?.status === "done" || status?.status === "expired";
+  const paired = status?.status === "done" ? status.channel : null;
+  useEffect(() => {
+    if (paired) onPaired(paired);
+  }, [paired]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (finished) return;
