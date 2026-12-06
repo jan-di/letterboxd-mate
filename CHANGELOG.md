@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-06
+
 ### Added
 
 - Actions have a *Test* button: it queues a test run of the saved action that announces again what it would announce (next unwatched film, the activity of the last 7 days, current cinema matches) even if nothing changed. Its messages are marked as test messages in the feed and in Telegram. A test is refused while a run of the action is queued or running. The danger zone of the Set settings has a button to remove all test messages.
@@ -15,19 +17,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - Confirmation questions (delete set, disconnect login, leave with unsaved changes, ...) use an in-app dialog instead of the browser/OS one.
-
-### Fixed
-
-- Searching lists by name returned no results.
-
-### Changed
-
 - Deleting actions and removing channels are draft changes too (marked "Removed", with Undo, deleted on save).
 - Adding, removing and changing the role of members is part of the draft as well. Problems such as leaving the Set without a Manager are listed in the save bar, which disables "Save changes" until they are resolved.
 - Adding an action or a Letterboxd user and removing a Letterboxd user now only change the draft: they are created, removed and start running when the settings are saved, and "Reset changes" discards them.
 - A newly paired Telegram channel starts disabled and is switched on by saving the settings, so it no longer receives messages with default settings before it was configured.
 - "Show rank" of track actions is greyed out while the Set has no enabled Activity action, as it has no effect then.
 - The "Disconnect" button for an SSO connection is disabled when it is the only way to log in.
+
+### Fixed
+
+- Searching lists by name returned no results.
 
 ## [1.0.0] - 2026-12-06
 
@@ -78,5 +77,6 @@ First release.
 - Responses carry a Content-Security-Policy, `X-Frame-Options: DENY`, `nosniff`, a referrer policy and (over HTTPS) HSTS.
 - A warning is logged when `MATE_PUBLIC_URL` is not HTTPS, since session cookies then lack the `Secure` flag.
 
-[Unreleased]: https://github.com/jan-di/letterboxd-mate/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/jan-di/letterboxd-mate/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/jan-di/letterboxd-mate/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/jan-di/letterboxd-mate/releases/tag/v1.0.0
