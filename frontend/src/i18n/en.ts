@@ -168,6 +168,7 @@ const en = {
 
   "track.nextUnwatched": "Track the next unwatched film",
   "track.showRank": "Show the film's rank in activity messages",
+  "track.showRankNeedsActivity": "needs an enabled Activity action",
 
   "list.title": "List",
   "list.by": "by {owner}",

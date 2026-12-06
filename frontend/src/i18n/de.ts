@@ -171,6 +171,7 @@ const de: Record<Key, string> = {
 
   "track.nextUnwatched": "Nächsten ungesehenen Film verfolgen",
   "track.showRank": "Platz des Films in Aktivitätsmeldungen anzeigen",
+  "track.showRankNeedsActivity": "benötigt eine aktive Aktivitäts-Aktion",
 
   "list.title": "Liste",
   "list.by": "von {owner}",

@@ -175,6 +175,7 @@ export default function Actions({
             action={a}
             users={users}
             manager={manager}
+            hasActivityAction={(actions ?? []).some((x) => x.type === "activity" && x.enabled)}
             open={open.has(a.id)}
             onToggle={() => toggle(a.id)}
             onChange={(next) => setActions((list) => list?.map((x) => (x.id === next.id ? next : x)) ?? null)}
@@ -300,6 +301,7 @@ function ActionBlock({
   action,
   users,
   manager,
+  hasActivityAction,
   open,
   onToggle,
   onChange,
@@ -309,6 +311,7 @@ function ActionBlock({
   action: Action;
   users: LetterboxdUser[]; // the set's Letterboxd users
   manager: boolean;
+  hasActivityAction: boolean; // the set has an enabled Activity action (else Show rank has no effect)
   open: boolean;
   onToggle: () => void;
   onChange: (a: Action) => void;
@@ -530,10 +533,13 @@ function ActionBlock({
                 <input
                   type="checkbox"
                   checked={draft.show_rank}
-                  disabled={!manager}
+                  disabled={!manager || !hasActivityAction}
                   onChange={(e) => set({ show_rank: e.target.checked })}
                 />
-                <span>{t("track.showRank")}</span>
+                <span className={hasActivityAction ? undefined : "muted"}>
+                  {t("track.showRank")}
+                  {!hasActivityAction && ` (${t("track.showRankNeedsActivity")})`}
+                </span>
               </label>
             </div>
           )}
