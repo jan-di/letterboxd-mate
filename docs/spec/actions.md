@@ -67,8 +67,9 @@ unwatched film* off) record nothing. The UI shows it in the block like the
 
 ### Cinema program
 
-Compares the cinema program (from Kinoheld) with data of the active Letterboxd users (at first
-their watchlists) and announces when a film they want to see starts playing.
+Compares the cinema program (from Kinoheld) with data of the active Letterboxd users (their
+watchlists and their watched films) and announces when a film they want to see, or might want to
+see again, starts playing.
 
 Type id: `cinema_program`. One action covers **one cinema**; to watch several cinemas, add one action
 per cinema. Title: the cinema's name. Trigger, state and output: see
@@ -99,34 +100,49 @@ Configuration:
     picked, and cinemas that already have an action of this Set are marked as added.
   - The selector is only available to Managers (it consumes API quota).
 - **Compare with**: which data of the active Letterboxd users the program is compared with,
-  selected with checkboxes. New actions start with all options; none selected is allowed (the
-  action then compares nothing).
-  Options so far: **`watchlist`** (the users' watchlists). More are added with their own
-  specification.
+  selected with checkboxes. New actions start with `watchlist` only (the other options are opt-in,
+  because they can announce many films at once); none selected is allowed (the action then
+  compares nothing).
+  Options so far: **`watchlist`** (the users' watchlists) and **`watched`** (the films the users
+  have watched, to see a favourite again in the cinema, e.g. for an anniversary). More are added
+  with their own specification.
+- **Minimum rating** (applies to `watched`): optional, 0.5 to 5 stars in steps of half a star.
+  Empty (the default) means every watched film counts; with a value, only films the user rated
+  with at least that many stars count (a watched film without rating does not). It is only
+  shown and used while `watched` is selected.
 - Compared against all Letterboxd users active for this action (see above).
 
 #### Cinema program: Execution
 
 - **Trigger**: once per hour for every enabled action (task type `action.cinema_program.run`, see
   [worker.md](worker.md#scheduler)). The run is cheap when nothing changed, because everything it
-  reads is cached ([caching.md](caching.md)). If *Compare with* contains no `watchlist`, or the
-  action has no active users, a run does nothing.
+  reads is cached ([caching.md](caching.md)). If *Compare with* is empty, or the action has no
+  active users, a run does nothing.
 - **Program**: the films of the cinema with their showtimes, from Kinoheld. A showtime in the
   past does not count. A film that has no upcoming showtime is not shown.
 - **Matching**: a Kinoheld film carries no Letterboxd id, so each film of the program is
   **matched** to a Letterboxd film, see [kinoheld-api.md](kinoheld-api.md#matching-films-to-letterboxd).
   Films without a match are ignored. A match never changes and is cached for good.
 - **Watchlist**: the film ids on the watchlist of each active Letterboxd user, cached and kept up
-  to date, see [caching.md](caching.md). A film is a **match** for a user if it is on the user's
-  watchlist and is shown in a cinema the user is active for.
+  to date, see [caching.md](caching.md). A film is a **watchlist match** for a user if it is on the
+  user's watchlist and is shown in a cinema the user is active for.
+- **Watched**: the films each active Letterboxd user has watched, with the user's rating (cached,
+  see [caching.md](caching.md)). A film is a **watched match** for a user if the user has watched
+  it, its rating satisfies the *minimum rating* (if set), and it is shown in a cinema the user is
+  active for. Letterboxd does not tell when a film was watched, so "watched in the cinema" is
+  derived from the state, see below.
 - **A turn covers the Set.** A run does not look at its own cinema only but at **all enabled
-  Cinema program actions of the Set** (that compare with the watchlist), each for its own active
-  users. A film that turns up in several cinemas of the Set at the same time therefore produces
+  Cinema program actions of the Set** (that compare with anything), each for its own active
+  users and options. The options *Compare with* and *minimum rating* of an action only apply to
+  the cinema of that action: a film is a match for a user and cinema if some covering action of
+  that cinema has the option and the film qualifies for it. A film that turns up in several cinemas of the Set at the same time therefore produces
   **one** message listing all of them, whichever action runs first; the runs of the other actions
   find nothing new. Cinemas whose program cannot be read are left out of the turn (the run of their
   own action reports the failure); nothing is concluded about them.
-- **State**: per Set, Letterboxd user and film, the **cinemas the film was last announced for**.
-  In a turn, for each user and film, with *C* the cinemas that show it now and *S* the state:
+- **State**: per Set, Letterboxd user, film and **source** (`watchlist` or `watched`), the
+  **cinemas the film was last announced for** (watchlist) or **last seen in** (watched, see
+  below). Watchlist, in a turn, for each user and film, with *C* the cinemas that show it now and
+  *S* the state:
   - *C* contains a cinema that is not in *S* → **announce** (the film is shown in a new cinema,
     again after a gap, or for the first time); the message lists all of *C* and marks the new ones;
   - otherwise nothing is announced; this includes a film that stopped playing in some cinema, or
@@ -139,9 +155,28 @@ Configuration:
   The state is saved in the same transaction as the messages, so a repeated run neither loses nor
   duplicates them. The first run announces what is on right now (there is no baseline: the result
   is the short list of watchlist films that play, not the whole history).
+
+  **Watched** is announced differently, because a film you watch while it is in the cinema must
+  not be announced right afterwards. Its state is *every* film of the program that is matched
+  to a Letterboxd film (not only those that qualify), per user: the cinemas that showed it in
+  the last turn that covered them. In a turn, with *C* and *S* as above:
+  - the film is a watched match, and *S* is empty (it was shown nowhere in the last turns: it
+    starts playing, or comes back after it had left all cinemas) → **announce**;
+  - otherwise nothing is announced. In particular: a film that is already playing when the user
+    watches it (or rates it, or lowers the minimum) stays silent until it has left all cinemas
+    and starts again; a further cinema for a film that is already playing is not announced.
+  - then the state becomes *C* (covered cinemas only, like for the watchlist); it is removed
+    when *C* is empty.
+
+  The first run therefore announces watched films that play right now (no baseline), including
+  one the user watched yesterday in the cinema; Letterboxd gives no way to tell.
+
+  **Both sources**: if a film is a match for a user through the watchlist and through watched in
+  the same turn, **one** message is produced (as a watchlist match); both states are updated.
 - **Output**: one [`cinema_match` message](channels.md#message-types) per user and film. Like
   other messages it carries the Letterboxd film with its statistics (cached; without them if they
   cannot be fetched) and, per cinema, the next showtime, the days it runs and a link to Kinoheld.
+  It says whether it is a watchlist or a watched match (with the user's rating, if any).
 - **Failure**: a user whose data cannot be read (not found, private) is skipped and logged;
   if Letterboxd or Kinoheld cannot be reached the run fails and is retried by the task queue.
   Kinoheld's errors are shown like Letterboxd's in the [status](#status).
@@ -262,6 +297,11 @@ the chosen order.
   A message is produced when there is no state yet (the first run announces the current state for
   every user), or when the film **or the rank** differs from the state. The state is saved in
   the same transaction as the message, so a repeated run neither loses nor duplicates it.
+- **Watched film**: when an [Activity](#activity) run sees that a user logged a film (`diary`,
+  whatever the action's selected types) which is the film last announced as that user's next
+  unwatched film of a track action of the same Set, that action is evaluated again right away
+  (a task is queued, the shared answer for the user and source is discarded) instead of at the
+  next hourly run.
 - **Output**: one [`next_unwatched` message](channels.md#message-types) per changed user.
 - **Failure**: a Letterboxd user whose data cannot be read (not found, private) is skipped and
   logged; the other users are still handled. If Letterboxd is not reachable the run fails and is

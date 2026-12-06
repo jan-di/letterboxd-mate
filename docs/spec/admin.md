@@ -35,6 +35,7 @@ Kinds so far (the menu lists them in this order, grouped by service):
 | `letterboxd-activity` | Per member: when the activity was last fetched, the newest cached item, number of cached items | Letterboxd id |
 | `letterboxd-unwatched` | Short-lived next unwatched film per user and source | source key, user id |
 | `letterboxd-watchlists` | Per member: when the watchlist was read in full and the number of films on it | Letterboxd id |
+| `letterboxd-watched` | Per member: when the watched films were read in full, the number of films and how many are rated | Letterboxd id |
 | `kinoheld-programs` | Per cinema: number of films and showtimes of the cached program | cinema id, cinema name |
 | `kinoheld-matches` | Kinoheld film → Letterboxd film matches (and films without a match) with the score | Kinoheld or Letterboxd film id |
 

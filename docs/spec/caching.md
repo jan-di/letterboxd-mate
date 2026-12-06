@@ -57,6 +57,9 @@ need hot data.
     happened. Nothing is stored for a member whose watchlist was never read in full. Removals are
     only noticed by the next full read. The film details that come with it are stored as film
     details.
+  - Letterboxd watched films of a member (ids with the member's rating, if rated): **6 hours**,
+    read in full when needed and older than that. Not kept up to date in between (a film watched
+    in the meantime is seen at the next full read; a rating, too).
   - Kinoheld program of a cinema (films with their showtimes and the Kinoheld details used for
     matching): **6 hours**. Programs change a few times a week (mostly when a new week is
     published); the hourly run only refetches what is older than that.

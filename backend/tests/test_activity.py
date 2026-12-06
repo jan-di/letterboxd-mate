@@ -374,3 +374,30 @@ async def test_scheduler_runs_activity_every_two_minutes_and_old_items_are_purge
     assert len(list(await db.scalars(select(Task).execution_options(populate_existing=True)))) == 2
 
     assert await activity_cache.purge(db, activity_cache.ACTIVITY_RETENTION) == 1
+
+
+async def test_logging_the_tracked_next_unwatched_film_queues_the_track_run(db, lb):
+    from letterboxd_mate.services import tracking
+
+    ws = await make_set(db)
+    track = await add_list_action(db, ws)
+    action = await add_activity_action(db, ws, types=("like",))  # diary not even selected
+    lb.activity["U1"] = []
+    await db.commit()
+    await tracking.run(db, lb, track.id)  # announces "a" as U1's next unwatched film
+    await db.commit()
+    await run(db, lb, action)  # baseline
+
+    # logging another film than the tracked one changes nothing
+    lb.activity["U1"] = [diary(1, "zzz")]
+    await run(db, lb, action)
+    assert (await db.scalars(select(Task).where(Task.type.like("action.track%")))).first() is None
+
+    lb.watched["U1"] = {"a"}
+    lb.activity["U1"] = [diary(2, "a"), diary(1, "zzz")]
+    await run(db, lb, action)
+    task = (await db.scalars(select(Task).where(Task.type.like("action.track%")))).one()
+    assert task.payload == {"action_id": str(track.id)}
+
+    # the stale shared answer is gone: the run sees the change at once
+    assert await tracking.run(db, lb, track.id) == 1

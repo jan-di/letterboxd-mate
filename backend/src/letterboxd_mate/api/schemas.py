@@ -154,7 +154,7 @@ class LetterboxdUserAddIn(Request):
 # --- actions and cinemas ---------------------------------------------------------------
 
 ActionType = Literal["cinema_program", "activity", "track_list", "track_dynamic_list"]
-CompareWith = Literal["watchlist"]
+CompareWith = Literal["watchlist", "watched"]
 ActivityType = Literal["diary", "review", "watchlist", "like", "rating"]
 ListSort = Literal[
     "film_name",
@@ -203,6 +203,7 @@ class ActionOut(Response):
     type: ActionType
     enabled: bool
     compare_with: list[CompareWith] | None  # cinema_program
+    min_rating: float | None  # cinema_program: stars a watched film needs; null: any
     cinema: CinemaOut | None  # cinema_program
     activity_types: list[ActivityType] | None  # activity
     list: LetterboxdListOut | None  # track_list
@@ -229,11 +230,13 @@ class ActionUpdateIn(Request):
     """Fields left out stay unchanged. The cinema and the list cannot be changed.
 
     `letterboxd_user_ids`: a list restricts the action to those users of the set, an
-    explicit `null` uses all of them again."""
+    explicit `null` uses all of them again. `min_rating` (0.5-5, half steps): an explicit `null`
+    removes the minimum."""
 
     letterboxd_user_ids: list[str] | None = Field(default=None, min_length=1, max_length=500)
     enabled: bool | None = None
     compare_with: list[CompareWith] | None = None
+    min_rating: float | None = Field(default=None, ge=0.5, le=5)
     activity_types: list[ActivityType] | None = None
     track_next_unwatched: bool | None = None
     show_rank: bool | None = None

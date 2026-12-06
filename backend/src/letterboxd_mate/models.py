@@ -277,6 +277,26 @@ class LetterboxdWatchlistSync(Base):
     fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
+class LetterboxdWatched(Base):
+    """A film on a member's cached list of watched films, with the member's rating (docs/spec/
+    caching.md). Only members with a `letterboxd_watched_sync` row have a (complete) list here."""
+
+    __tablename__ = "letterboxd_watched"
+
+    member_id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    film_id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    rating: Mapped[float | None] = mapped_column(Float, default=None)
+
+
+class LetterboxdWatchedSync(Base):
+    """When a member's watched films were last read in full."""
+
+    __tablename__ = "letterboxd_watched_sync"
+
+    member_id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class KinoheldProgram(Base):
     """Cached program of a cinema, shared across sets (docs/spec/caching.md). `data` is
     `kinoheld.Program` as JSON."""
@@ -314,6 +334,8 @@ class CinemaFilmState(Base):
     )
     letterboxd_id: Mapped[str] = mapped_column(String(32), primary_key=True)
     film_id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    # `watchlist` (announced for) or `watched` (seen in); see docs/spec/actions.md.
+    source: Mapped[str] = mapped_column(String(16), primary_key=True, default="watchlist")
     cinema_ids: Mapped[list[str]] = mapped_column(ARRAY(String(32)))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
@@ -434,7 +456,7 @@ class Action(Base):
             name="ck_action_type",
         ),
         CheckConstraint(
-            "compare_with IS NULL OR compare_with <@ ARRAY['watchlist']::varchar[]",
+            "compare_with IS NULL OR compare_with <@ ARRAY['watchlist','watched']::varchar[]",
             name="ck_action_compare_with",
         ),
         CheckConstraint(
@@ -454,6 +476,11 @@ class Action(Base):
             name="ck_action_identifying",
         ),
         CheckConstraint(
+            "min_rating IS NULL OR (min_rating BETWEEN 0.5 AND 5"
+            " AND (min_rating * 2) = floor(min_rating * 2))",
+            name="ck_action_min_rating",
+        ),
+        CheckConstraint(
             "list_limit IS NULL OR list_limit BETWEEN 1 AND 1000", name="ck_action_list_limit"
         ),
     )
@@ -468,6 +495,8 @@ class Action(Base):
     )
     # `cinema_program`: what the program is compared with, see services.actions.COMPARE_WITH.
     compare_with: Mapped[list[str] | None] = mapped_column(ARRAY(String(16)), default=None)
+    # `cinema_program`: stars a watched film needs to count (0.5-5, half steps); None: any.
+    min_rating: Mapped[float | None] = mapped_column(Float, default=None)
     # `activity`: which activity is announced, see services.actions.ACTIVITY_TYPES.
     activity_types: Mapped[list[str] | None] = mapped_column(ARRAY(String(16)), default=None)
     # `track_list`: the list (identifying, required, never changed).

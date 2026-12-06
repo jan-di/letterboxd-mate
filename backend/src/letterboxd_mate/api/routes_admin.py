@@ -231,6 +231,19 @@ async def cached_letterboxd_watchlists(
     )
 
 
+@router.get("/cache/letterboxd-watched", response_model=CachedEntriesOut)
+async def cached_letterboxd_watched(
+    admin: AdminUser,
+    db: DB,
+    q: str = Query("", max_length=100),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+):
+    return await _generic(
+        "letterboxd-watched", service.list_letterboxd_watched, db, q, limit, offset
+    )
+
+
 @router.get("/cache/kinoheld-programs", response_model=CachedEntriesOut)
 async def cached_kinoheld_programs(
     admin: AdminUser,

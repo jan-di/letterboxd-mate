@@ -23,7 +23,8 @@ import { AvatarStack } from "./LetterboxdUsers";
 import ListSelector, { ListLabel } from "./ListSelector";
 
 const TYPES: ActionType[] = ["cinema_program", "activity", "track_list", "track_dynamic_list"];
-const COMPARE_WITH: CompareWith[] = ["watchlist"];
+const COMPARE_WITH: CompareWith[] = ["watchlist", "watched"];
+const MIN_RATINGS = [0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5];
 const ACTIVITY_TYPES: ActivityType[] = ["diary", "review", "watchlist", "like", "rating"];
 const SORTS: ListSort[] = [
   "popularity",
@@ -224,6 +225,7 @@ interface Draft {
   enabled: boolean;
   user_ids: string[] | null; // null: all users of the set
   compare_with: CompareWith[];
+  min_rating: string; // "": no minimum
   activity_types: ActivityType[];
   track_next_unwatched: boolean;
   show_rank: boolean;
@@ -235,6 +237,7 @@ const draftOf = (a: Action): Draft => ({
   enabled: a.enabled,
   user_ids: a.letterboxd_users?.map((u) => u.id) ?? null,
   compare_with: a.compare_with ?? [],
+  min_rating: a.min_rating === null ? "" : String(a.min_rating),
   activity_types: a.activity_types ?? [],
   track_next_unwatched: a.track_next_unwatched ?? false,
   show_rank: a.show_rank ?? false,
@@ -253,6 +256,7 @@ function changesOf(action: Action, draft: Draft): Record<string, boolean> {
   switch (action.type) {
     case "cinema_program":
       c.compare_with = !sameSet(draft.compare_with, action.compare_with ?? []);
+      c.min_rating = draft.min_rating !== (action.min_rating === null ? "" : String(action.min_rating));
       break;
     case "activity":
       c.activity_types = !sameSet(draft.activity_types, action.activity_types ?? []);
@@ -275,6 +279,7 @@ function requestOf(draft: Draft, changes: Record<string, boolean>, userIds: stri
   if (changes.enabled) body.enabled = draft.enabled;
   if (changes.users) body.letterboxd_user_ids = userIds;
   if (changes.compare_with) body.compare_with = draft.compare_with;
+  if (changes.min_rating) body.min_rating = draft.min_rating === "" ? null : Number(draft.min_rating);
   if (changes.activity_types) body.activity_types = draft.activity_types;
   if (changes.track_next_unwatched) body.track_next_unwatched = draft.track_next_unwatched;
   if (changes.show_rank) body.show_rank = draft.show_rank;
@@ -434,6 +439,23 @@ function ActionBlock({
                 disabled={!manager}
                 onChange={(compare_with) => set({ compare_with })}
               />
+              {draft.compare_with.includes("watched") && (
+                <label>
+                  {t("compare.minRating")}
+                  <select
+                    value={draft.min_rating}
+                    disabled={!manager}
+                    onChange={(e) => set({ min_rating: e.target.value })}
+                  >
+                    <option value="">{t("compare.anyRating")}</option>
+                    {MIN_RATINGS.map((r) => (
+                      <option key={r} value={String(r)}>
+                        {"★".repeat(Math.floor(r)) + (r % 1 ? "½" : "")} ({r})
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
               {action.cinema && (
                 <div className="stack">
                   <h3 className="label">{t("cinemas.title")}</h3>

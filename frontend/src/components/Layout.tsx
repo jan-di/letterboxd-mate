@@ -135,6 +135,7 @@ const ADMIN_MENU: { group: string; items: { to: string; label: string }[] }[] = 
       { to: "/admin/cache/letterboxd-rankings", label: "admin.kind.letterboxd-rankings" },
       { to: "/admin/cache/letterboxd-unwatched", label: "admin.kind.letterboxd-unwatched" },
       { to: "/admin/cache/letterboxd-watchlists", label: "admin.kind.letterboxd-watchlists" },
+      { to: "/admin/cache/letterboxd-watched", label: "admin.kind.letterboxd-watched" },
       { to: "/admin/cache/kinoheld-programs", label: "admin.kind.kinoheld-programs" },
       { to: "/admin/cache/kinoheld-matches", label: "admin.kind.kinoheld-matches" },
     ],

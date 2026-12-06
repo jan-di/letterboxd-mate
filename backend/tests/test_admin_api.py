@@ -113,6 +113,12 @@ async def test_cache_kinds(app, db):
             "ttl_seconds": 6 * 3600,
         },
         {
+            "kind": "letterboxd-watched",
+            "label": "Letterboxd watched films",
+            "count": 0,
+            "ttl_seconds": 6 * 3600,
+        },
+        {
             "kind": "kinoheld-programs",
             "label": "Kinoheld programs",
             "count": 0,

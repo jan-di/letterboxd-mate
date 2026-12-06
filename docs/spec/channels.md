@@ -130,8 +130,11 @@ Types so far:
   - `ranks`: list of `{source, rank}` for the lists with *Show rank* (diary and review only)
 
 - **`cinema_match`** (from the [Cinema program](actions.md#cinema-program) action): a film on
-  a Letterboxd user's watchlist is playing (again, or in more cinemas):
+  a Letterboxd user's watchlist, or a film the user has watched, is playing (again, or in more
+  cinemas):
   - `when`: when it was found; `user`: as above
+  - `source`: `watchlist` or `watched` (absent in older messages: `watchlist`); `rating`: for
+    `watched`, the user's stars (0.5 to 5), if the film was rated
   - `film`: as in `activity` (id, name, release year, poster URL, url, directors, statistics)
   - `cinemas`: one entry per cinema that shows the film, the one with the earliest showtime
     first: `name`, `city`, `url` (the film's page at Kinoheld), `next_show` (the next showtime,
@@ -257,7 +260,8 @@ the film like an activity message:
 
 - **`cinema_match`**: **two chat messages**. The first is the film like in an activity message,
   with the Letterboxd poster as the photo: the intro `🎟️ A film on <name>'s watchlist is on the
-  cinema program:` (neutral: the first showtime can be far away) followed by the film lines (title with year, first director, histogram
+  cinema program:`, for `watched` `🎟️ <name> has watched this film (<stars>) and it is on the cinema
+  program again:` (the stars part only if rated; neutral: the first showtime can be far away) followed by the film lines (title with year, first director, histogram
   and average rating, statistics). The second is **silent** and lists the cinemas, one block each:
   `📍 [<cinema>](<kinoheld url>) <city>` (with `🆕` in front if the cinema is new and not all of
   them are), then `▶ <next showtime>` as weekday, day, month and time, with `(today)`,

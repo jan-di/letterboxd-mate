@@ -23,6 +23,8 @@ from ..models import (
     LetterboxdRanking,
     LetterboxdUnwatched,
     LetterboxdUser,
+    LetterboxdWatched,
+    LetterboxdWatchedSync,
     LetterboxdWatchlist,
     LetterboxdWatchlistSync,
     SetLetterboxdUser,
@@ -41,6 +43,7 @@ from .rankings import (
     SHARED_WINDOW,
     UNVERSIONED_RANKING_TTL,
 )
+from .watched import WATCHED_TTL
 from .watchlists import WATCHLIST_TTL
 
 
@@ -61,6 +64,7 @@ KINDS = [
     CacheKind("letterboxd-rankings", "Letterboxd rankings", FILMS_RANKING_TTL),
     CacheKind("letterboxd-unwatched", "Letterboxd next unwatched", SHARED_WINDOW),
     CacheKind("letterboxd-watchlists", "Letterboxd watchlists", WATCHLIST_TTL),
+    CacheKind("letterboxd-watched", "Letterboxd watched films", WATCHED_TTL),
     CacheKind("kinoheld-programs", "Kinoheld programs", PROGRAM_TTL),
     CacheKind("kinoheld-matches", "Kinoheld film matches", NO_MATCH_RETRY),
 ]
@@ -74,6 +78,7 @@ _MODELS = {
     "letterboxd-rankings": LetterboxdRanking,
     "letterboxd-unwatched": LetterboxdUnwatched,
     "letterboxd-watchlists": LetterboxdWatchlistSync,
+    "letterboxd-watched": LetterboxdWatchedSync,
     "kinoheld-programs": KinoheldProgram,
     "kinoheld-matches": KinoheldFilmMatch,
 }
@@ -390,6 +395,49 @@ async def list_letterboxd_watchlists(
     return total or 0, [
         (s.member_id, f"{n} films", s.fetched_at, now - s.fetched_at >= WATCHLIST_TTL, used)
         for s, n, used in rows
+    ]
+
+
+async def list_letterboxd_watched(
+    db: AsyncSession, *, q: str, limit: int, offset: int
+) -> tuple[int, list[Entry]]:
+    where = [LetterboxdWatchedSync.member_id.ilike(_like(q), escape="\\")] if q.strip() else []
+    total = await db.scalar(select(func.count()).select_from(LetterboxdWatchedSync).where(*where))
+    films = (
+        select(func.count())
+        .where(LetterboxdWatched.member_id == LetterboxdWatchedSync.member_id)
+        .scalar_subquery()
+    )
+    rated = (
+        select(func.count())
+        .where(
+            LetterboxdWatched.member_id == LetterboxdWatchedSync.member_id,
+            LetterboxdWatched.rating.is_not(None),
+        )
+        .scalar_subquery()
+    )
+    uses = (
+        select(func.count(func.distinct(SetLetterboxdUser.set_id)))
+        .where(SetLetterboxdUser.letterboxd_id == LetterboxdWatchedSync.member_id)
+        .scalar_subquery()
+    )
+    rows = await db.execute(
+        select(LetterboxdWatchedSync, films, rated, uses)
+        .where(*where)
+        .order_by(LetterboxdWatchedSync.member_id)
+        .limit(limit)
+        .offset(offset)
+    )
+    now = datetime.now(UTC)
+    return total or 0, [
+        (
+            s.member_id,
+            f"{n} films, {r} rated",
+            s.fetched_at,
+            now - s.fetched_at >= WATCHED_TTL,
+            used,
+        )
+        for s, n, r, used in rows
     ]
 
 

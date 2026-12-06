@@ -28,6 +28,7 @@ from .models import (
     Page,
     SearchItem,
     SearchResponse,
+    WatchedFilm,
 )
 
 DEFAULT_BASE_URL = "https://api.letterboxd.com/api/v0"
@@ -257,6 +258,39 @@ class LetterboxdClient:
         """All films on the member's watchlist. Raises NotFound if it cannot be read."""
         params = {"member": member_id, "memberRelationship": "InWatchlist"}
         return await self._films("/films", params, None, lambda i: i)
+
+    async def watched(self, member_id: str) -> list[WatchedFilm]:
+        """All films the member has watched, with their rating. Raises NotFound if it cannot be
+        read. The rating comes with the member relationship of each film (docs/spec/
+        letterboxd-api.md#watched-films-and-ratings)."""
+        params = {"member": member_id, "memberRelationship": "Watched"}
+        items: list[dict] = []
+        cursor: str | None = None
+        for _ in range(MAX_PAGES):
+            query = {**params, "perPage": PER_PAGE}
+            if cursor:
+                query["cursor"] = cursor
+            page = self._parse(Page[dict], (await self._get("/films", query)).json())
+            items += page.items
+            cursor = page.next
+            if not cursor:
+                break
+        return [
+            WatchedFilm(film=self._parse(FilmSummary, i), rating=self._rating_of(i, member_id))
+            for i in items
+        ]
+
+    @staticmethod
+    def _rating_of(item: dict, member_id: str) -> float | None:
+        """The member's rating in a film item, if the item carries one."""
+        for rel in item.get("relationships") or []:
+            member = rel.get("member") or {}
+            if member.get("id") not in (None, member_id):
+                continue
+            rating = (rel.get("relationship") or {}).get("rating")
+            if isinstance(rating, (int, float)) and 0.5 <= rating <= 5:
+                return float(rating)
+        return None
 
     async def film_statistics(self, film_id: str) -> FilmStatistics:
         resp = await self._get(f"/film/{film_id}/statistics")

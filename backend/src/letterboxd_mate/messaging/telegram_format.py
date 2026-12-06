@@ -89,6 +89,9 @@ TEXTS: dict[str, dict[str, str]] = {
         "action.track_list": "Track list",
         "action.track_dynamic_list": "Track dynamic list",
         "cinema.intro": "🎟️ A film on {name}'s watchlist is on the cinema program:",
+        "cinema.watched": (
+            "🎟️ {name} has watched this film{rating} and it is on the cinema program again:"
+        ),
         "cinema.new": "🆕",
         "cinema.shows": "{n} showtimes",
         "cinema.show": "1 showtime",
@@ -137,6 +140,9 @@ TEXTS: dict[str, dict[str, str]] = {
         "action.track_list": "Liste beobachten",
         "action.track_dynamic_list": "Dynamische Liste beobachten",
         "cinema.intro": "🎟️ Ein Film auf der Watchlist von {name} steht im Kinoprogramm:",
+        "cinema.watched": (
+            "🎟️ {name} hat diesen Film gesehen{rating} und er steht wieder im Kinoprogramm:"
+        ),
         "cinema.new": "🆕",
         "cinema.shows": "{n} Vorstellungen",
         "cinema.show": "1 Vorstellung",
@@ -286,7 +292,11 @@ def _showing_lines(c: CinemaShowing, when, lang: str, mark_new: bool) -> str:
 
 def cinema_match(m: CinemaMatch, lang: str = DEFAULT_LANGUAGE) -> list[ChatMessage]:
     """The film, like in an activity message, then (silently) the cinemas that show it."""
-    intro = tr(lang, "cinema.intro", name=esc(m.user.display_name))
+    if m.source == "watched":
+        rating = f" \\({esc(stars(m.rating))}\\)" if m.rating else ""
+        intro = tr(lang, "cinema.watched", name=esc(m.user.display_name), rating=rating)
+    else:
+        intro = tr(lang, "cinema.intro", name=esc(m.user.display_name))
     first = ChatMessage(
         intro + "\n\n" + _film_lines(m.film),
         MARKDOWN,

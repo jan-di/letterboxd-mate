@@ -11,7 +11,7 @@ from test_tracking import FakeLetterboxd, make_set, messages_of
 
 from letterboxd_mate import worker as w
 from letterboxd_mate.kinoheld import Program, ProgramFilm, Unavailable
-from letterboxd_mate.letterboxd import ActivityItem, FilmSummary, NotFound
+from letterboxd_mate.letterboxd import ActivityItem, FilmSummary, NotFound, WatchedFilm
 from letterboxd_mate.letterboxd import Unavailable as LetterboxdUnavailable
 from letterboxd_mate.models import (
     Action,
@@ -71,6 +71,8 @@ class FakeLB(FakeLetterboxd):
     def __init__(self):
         super().__init__()
         self.watchlists: dict[str, list[str]] = {}
+        self.watched_films: dict[str, dict[str, float | None]] = {}  # member -> film -> rating
+        self.watched = self._watched_films  # the base class keeps its own `watched` data
         self.titles: dict[str, list[FilmSummary]] = {}  # search text -> results
         self.activity: dict[str, list[dict]] = {}
 
@@ -80,6 +82,15 @@ class FakeLB(FakeLetterboxd):
             raise NotFound("private")
         known = {f.id: f for found in self.titles.values() for f in found}
         return [known.get(i) or self._film(i) for i in self.watchlists.get(member_id, [])]
+
+    async def _watched_films(self, member_id):
+        self.calls.append(("watched", member_id))
+        if member_id in self.private:
+            raise NotFound("private")
+        return [
+            WatchedFilm(film=self._film(i), rating=r)
+            for i, r in self.watched_films.get(member_id, {}).items()
+        ]
 
     async def search_films(self, query, limit=10):
         self.calls.append(("search_films", query))
@@ -147,15 +158,20 @@ async def run(db, kh, lb, action) -> int:
 
 async def age_caches(db):
     """Let every cache of the action pass its age (the next hourly run, much later)."""
-    for table in ("kinoheld_programs", "letterboxd_watchlist_sync", "letterboxd_activity_sync"):
+    for table in (
+        "kinoheld_programs",
+        "letterboxd_watchlist_sync",
+        "letterboxd_watched_sync",
+        "letterboxd_activity_sync",
+    ):
         await db.execute(text(f"UPDATE {table} SET fetched_at = fetched_at - interval '1 day'"))
     await db.commit()
 
 
-async def states_of(db, ws):
+async def states_of(db, ws, source="watchlist"):
     rows = await db.scalars(
         select(CinemaFilmState)
-        .where(CinemaFilmState.set_id == ws.id)
+        .where(CinemaFilmState.set_id == ws.id, CinemaFilmState.source == source)
         .execution_options(populate_existing=True)
     )
     return {(s.letterboxd_id, s.film_id): s.cinema_ids for s in rows}
@@ -266,6 +282,30 @@ async def test_the_original_title_is_searched_first_and_the_title_only_if_needed
     )
     assert await film_matching.match_films(db, lb, [film]) == {"9": "hg"}
     assert [c[1] for c in lb.calls if c[0] == "search_films"] == ["The Hunger Games"]
+
+
+async def test_a_subtitle_of_the_cinema_is_dropped_if_the_search_finds_nothing(db, lb):
+    lb.titles["BTS World Tour Arirang Jakarta"] = [
+        lb_film("bts", "BTS WORLD TOUR 'ARIRANG' In Jakarta", 2026, "Ha Jung-jae")
+    ]
+    film = kfilm(
+        "9",
+        title="BTS World Tour Arirang Jakarta: Live Viewing",
+        title_original="BTS WORLD TOUR 'ARIRANG' IN JAKARTA: LIVE VIEWING",
+        year=None,
+        directors=("Ha Jung-jae",),
+    )
+    assert await film_matching.match_films(db, lb, [film]) == {"9": "bts"}
+    searched = [c[1] for c in lb.calls if c[0] == "search_films"]
+    assert searched[-1] == "BTS World Tour Arirang Jakarta" and len(searched) == 4
+
+
+async def test_the_subtitle_is_kept_when_the_full_title_already_matches(db, lb):
+    lb.titles["Heat: Director's Cut"] = [lb_film("heat", "Heat: Director's Cut")]
+    lb.titles["Heat"] = [lb_film("other", "Heat", 1986, "Dick Richards")]
+    film = kfilm("9", title="Heat: Director's Cut")
+    assert await film_matching.match_films(db, lb, [film]) == {"9": "heat"}
+    assert [c[1] for c in lb.calls if c[0] == "search_films"] == ["Heat: Director's Cut"]
 
 
 # --- the action --------------------------------------------------------------------------
@@ -597,3 +637,103 @@ async def test_a_third_cinema_is_announced_together_with_the_two_known_ones(db, 
         ("Cinemaxx", False),
         ("Babylon", False),
     ]
+
+
+# --- watched films -----------------------------------------------------------------------
+
+
+async def test_a_watched_film_is_announced_with_the_rating_when_it_starts_playing(db, kh, lb):
+    ws = await make_set(db)
+    action = await add_cinema_action(db, ws, compare_with=["watched"])
+    kh.programs["C1"] = [kfilm("1")]
+    lb.watched_films["U1"] = {"heat": 4.5}
+    await db.commit()
+
+    assert await run(db, kh, lb, action) == 1
+    (m,) = await messages_of(db, ws)
+    assert (m.payload["source"], m.payload["rating"]) == ("watched", 4.5)
+    assert [c["name"] for c in m.payload["cinemas"]] == ["Babylon"]
+    assert await states_of(db, ws, "watched") == {("U1", "heat"): ["C1"]}
+    assert await states_of(db, ws) == {}
+    assert ("watchlist", "U1") not in lb.calls
+    assert await run(db, kh, lb, action) == 0
+
+
+async def test_the_minimum_rating_decides_which_watched_films_count(db, kh, lb):
+    ws = await make_set(db)
+    action = await add_cinema_action(db, ws, compare_with=["watched"], min_rating=4.0)
+    kh.programs["C1"] = [
+        kfilm("1"),
+        kfilm("2", title="Ronin", year=1998, directors=("John Frankenheimer",)),
+    ]
+    lb.watched_films["U1"] = {"heat": 3.5, "ronin": None}  # too low, not rated
+    await db.commit()
+    assert await run(db, kh, lb, action) == 0
+
+    action.min_rating = None  # without a minimum every watched film counts
+    await age_caches(db)
+    assert await run(db, kh, lb, action) == 0  # ...but both were playing already: silent
+    assert await states_of(db, ws, "watched") == {("U1", "heat"): ["C1"], ("U1", "ronin"): ["C1"]}
+
+
+async def test_a_film_that_is_playing_when_it_is_watched_is_silent_until_it_comes_back(db, kh, lb):
+    ws = await make_set(db)
+    action = await add_cinema_action(db, ws, compare_with=["watched"])
+    kh.programs["C1"] = [kfilm("1")]
+    await db.commit()
+    assert await run(db, kh, lb, action) == 0  # playing, not watched yet: only remembered
+
+    lb.watched_films["U1"] = {"heat": 5.0}  # watched in the cinema
+    await age_caches(db)
+    assert await run(db, kh, lb, action) == 0
+    kh.programs["C1"] = []  # it left the cinemas...
+    await age_caches(db)
+    assert await run(db, kh, lb, action) == 0
+    assert await states_of(db, ws, "watched") == {}
+
+    kh.programs["C1"] = [kfilm("1", days=(30,))]  # ...and comes back, e.g. for a jubilee
+    await age_caches(db)
+    assert await run(db, kh, lb, action) == 1
+    (m,) = await messages_of(db, ws)
+    assert m.payload["source"] == "watched"
+
+
+async def test_a_further_cinema_of_a_playing_watched_film_is_not_announced(db, kh, lb):
+    ws = await make_set(db)
+    a1 = await add_cinema_action(db, ws, "C1", "Babylon", compare_with=["watched"])
+    await add_cinema_action(db, ws, "C2", "Kino 2", compare_with=["watched"])
+    kh.programs["C1"] = [kfilm("1")]
+    lb.watched_films["U1"] = {"heat": 5.0}
+    await db.commit()
+    assert await run(db, kh, lb, a1) == 1  # it starts to play
+
+    kh.programs["C2"] = [kfilm("9")]
+    await age_caches(db)
+    assert await run(db, kh, lb, a1) == 0
+    assert await states_of(db, ws, "watched") == {("U1", "heat"): ["C1", "C2"]}
+
+
+async def test_a_film_on_the_watchlist_and_watched_is_one_message(db, kh, lb):
+    ws = await make_set(db)
+    action = await add_cinema_action(db, ws, compare_with=["watchlist", "watched"])
+    kh.programs["C1"] = [kfilm("1")]
+    lb.watchlists["U1"] = ["heat"]
+    lb.watched_films["U1"] = {"heat": 4.0}
+    await db.commit()
+
+    assert await run(db, kh, lb, action) == 1
+    (m,) = await messages_of(db, ws)
+    assert m.payload["source"] == "watchlist" and "rating" not in m.payload
+    assert await states_of(db, ws) == {("U1", "heat"): ["C1"]}
+    assert await states_of(db, ws, "watched") == {("U1", "heat"): ["C1"]}
+
+
+async def test_the_options_of_an_action_only_apply_to_its_own_cinema(db, kh, lb):
+    ws = await make_set(db)
+    a1 = await add_cinema_action(db, ws, "C1", "Babylon", compare_with=["watchlist"])
+    await add_cinema_action(db, ws, "C2", "Kino 2", compare_with=["watched"], min_rating=4.5)
+    kh.programs["C1"] = [kfilm("1")]
+    kh.programs["C2"] = [kfilm("1")]
+    lb.watched_films["U1"] = {"heat": 4.0}  # below the minimum of C2; C1 does not look at it
+    await db.commit()
+    assert await run(db, kh, lb, a1) == 0

@@ -90,7 +90,12 @@ function CinemaMatchBody({ data, when }: { data: CinemaMatch; when: string }) {
     <>
       <div className="act-who">
         <span className="act-sentence">
-          <UserChip user={user} /> <span className="muted">{t("feed.cinemaMatch")}</span>
+          <UserChip user={user} />{" "}
+          <span className="muted">
+            {data.source === "watched"
+              ? t("feed.cinemaWatched", { rating: data.rating ? ` (${"★".repeat(Math.floor(data.rating))}${data.rating % 1 ? "½" : ""})` : "" })
+              : t("feed.cinemaMatch")}
+          </span>
         </span>
         <span className="muted act-time">
           <RelativeTime iso={when} />

@@ -89,6 +89,13 @@ class FilmSummary(BaseModel):
         return f"https://boxd.it/{self.id}"
 
 
+class WatchedFilm(BaseModel):
+    """A film a member has watched, with the member's rating (0.5-5) if they rated it."""
+
+    film: FilmSummary
+    rating: float | None = None
+
+
 class Page[T](BaseModel):
     """One page of a paginated response; `next` is the cursor of the next page."""
 

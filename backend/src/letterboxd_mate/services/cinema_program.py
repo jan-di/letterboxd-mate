@@ -24,6 +24,7 @@ from . import (
     letterboxd_films,
     messages,
     tracking,
+    watched,
     watchlists,
 )
 from .action_runs import record_run
@@ -32,6 +33,7 @@ from .actions import CINEMA_PROGRAM, ensure_cinemas
 log = logging.getLogger(__name__)
 
 WATCHLIST = "watchlist"  # services.actions.COMPARE_WITH
+WATCHED = "watched"
 MAX_DATES = 14
 
 
@@ -47,6 +49,37 @@ class Showing:
 class TurnCinema:
     cinema: KinoheldCinema
     films: dict[str, Showing]  # Letterboxd film id -> showing
+
+
+@dataclass
+class Covered:
+    """A cinema of the turn as one user is compared with it: which sources the actions of that
+    cinema (that cover the user) ask for, and the lowest minimum rating of those that ask for
+    `watched` (None: some action takes any rating)."""
+
+    tc: TurnCinema
+    watchlist: bool = False
+    watched: bool = False
+    min_rating: float | None = None
+    _seen_watched: bool = False
+
+    def add(self, action: Action) -> None:
+        with_ = action.compare_with or []
+        self.watchlist |= WATCHLIST in with_
+        if WATCHED in with_:
+            self.min_rating = (
+                action.min_rating
+                if not self._seen_watched
+                else (
+                    None
+                    if None in (self.min_rating, action.min_rating)
+                    else min(self.min_rating, action.min_rating)  # type: ignore[type-var]
+                )
+            )
+            self._seen_watched = self.watched = True
+
+    def qualifies(self, rating: float | None) -> bool:
+        return self.min_rating is None or (rating is not None and rating >= self.min_rating)
 
 
 async def _load_cinema(
@@ -87,6 +120,104 @@ def _showing(cinema: KinoheldCinema, showing: Showing, new: bool) -> CinemaShowi
     )
 
 
+@dataclass
+class Announcement:
+    film_id: str
+    source: str  # `watchlist` or `watched`
+    now_in: dict[str, TurnCinema]  # cinema id -> cinema, the cinemas that show the film
+    new: set[str]  # of these, the ones to mark as new
+    rating: float | None = None  # watched: the user's rating
+
+
+async def _advance(
+    db: AsyncSession,
+    states: dict[tuple[str, str, str], CinemaFilmState],
+    set_id: uuid.UUID,
+    user_id: str,
+    source: str,
+    covered: set[str],
+    playing: dict[str, dict[str, TurnCinema]],
+) -> dict[str, set[str]]:
+    """Move the state of one source of one user to what the turn saw (`playing`: film id -> the
+    covered cinemas that show it) and return, per film, what the state was before. What the turn
+    did not cover stays as it was; a film shown nowhere loses its state."""
+    known = {f for (u, f, src) in states if u == user_id and src == source}
+    before_of: dict[str, set[str]] = {}
+    for film_id in playing.keys() | known:
+        now_in = playing.get(film_id, {})
+        state = states.get((user_id, film_id, source))
+        before = set(state.cinema_ids) if state else set()
+        before_of[film_id] = before
+        after = set(now_in) | (before - covered)
+        if after and state is None:
+            state = states[(user_id, film_id, source)] = CinemaFilmState(
+                set_id=set_id, letterboxd_id=user_id, film_id=film_id, source=source
+            )
+            db.add(state)
+        if state is not None:
+            if after:
+                state.cinema_ids = sorted(after)
+            else:
+                await db.delete(state)
+                del states[(user_id, film_id, source)]
+    return before_of
+
+
+async def _evaluate(
+    db: AsyncSession,
+    letterboxd: LetterboxdClient,
+    action: Action,
+    user: LetterboxdUser,
+    covered: dict[str, Covered],
+    states: dict[tuple[str, str, str], CinemaFilmState],
+) -> list[Announcement]:
+    """What to announce for the user in this turn; updates the state."""
+    set_id = action.set_id
+    announcements: dict[str, Announcement] = {}
+
+    on_watchlist = {c for c, cov in covered.items() if cov.watchlist}
+    if on_watchlist:
+        try:  # the newest watchlist additions, if the activity is not fetched anyway
+            await activity_cache.sync(db, letterboxd, user.id)
+        except LetterboxdError as e:
+            log.warning("Action %s: activity of %s not fetched: %s", action.id, user.id, e)
+        wanted = await watchlists.get(db, letterboxd, user.id)
+        playing: dict[str, dict[str, TurnCinema]] = {}
+        for cinema_id in on_watchlist:
+            tc = covered[cinema_id].tc
+            for film_id in tc.films.keys() & wanted:
+                playing.setdefault(film_id, {})[cinema_id] = tc
+        before_of = await _advance(db, states, set_id, user.id, WATCHLIST, on_watchlist, playing)
+        for film_id, now_in in playing.items():
+            new = set(now_in) - before_of[film_id]
+            if new:
+                announcements[film_id] = Announcement(film_id, WATCHLIST, now_in, new)
+
+    on_watched = {c for c, cov in covered.items() if cov.watched}
+    if on_watched:
+        seen = await watched.get(db, letterboxd, user.id)
+        # The state holds every film that plays, not only those that qualify: a film that is
+        # already playing when the user watches it must stay silent until it comes back.
+        playing = {}
+        for cinema_id in on_watched:
+            tc = covered[cinema_id].tc
+            for film_id in tc.films:
+                playing.setdefault(film_id, {})[cinema_id] = tc
+        before_of = await _advance(db, states, set_id, user.id, WATCHED, on_watched, playing)
+        for film_id, now_in in playing.items():
+            if film_id not in seen or before_of[film_id]:
+                continue
+            rating = seen[film_id]
+            matching = {c: tc for c, tc in now_in.items() if covered[c].qualifies(rating)}
+            if not matching:
+                continue
+            if film_id in announcements:  # also on the watchlist: one message
+                announcements[film_id].now_in |= matching
+                continue
+            announcements[film_id] = Announcement(film_id, WATCHED, matching, set(matching), rating)
+    return list(announcements.values())
+
+
 async def run(
     db: AsyncSession, kinoheld: KinoheldClient, letterboxd: LetterboxdClient, action_id: uuid.UUID
 ) -> int:
@@ -96,10 +227,10 @@ async def run(
         action is None
         or not action.enabled
         or action.type != CINEMA_PROGRAM
-        or WATCHLIST not in (action.compare_with or [])
+        or not action.compare_with
     ):
         return 0
-    # The turn: this action and the enabled siblings that compare with the watchlist.
+    # The turn: this action and the enabled siblings that compare with anything.
     actions = [
         a
         for a in await db.scalars(
@@ -107,7 +238,7 @@ async def run(
             .where(Action.set_id == action.set_id, Action.type == CINEMA_PROGRAM, Action.enabled)
             .order_by(Action.created_at, Action.id)
         )
-        if WATCHLIST in (a.compare_with or [])
+        if a.compare_with
     ]
     users_of = {a.id: {u.id: u for u in await tracking.active_users(db, a)} for a in actions}
     users: dict[str, LetterboxdUser] = {}
@@ -134,7 +265,7 @@ async def run(
         cinemas[a.cinema_id] = TurnCinema(await db.get(KinoheldCinema, a.cinema_id), films)
 
     states = {
-        (s.letterboxd_id, s.film_id): s
+        (s.letterboxd_id, s.film_id, s.source): s
         for s in await db.scalars(
             select(CinemaFilmState).where(
                 CinemaFilmState.set_id == action.set_id,
@@ -145,51 +276,23 @@ async def run(
     produced = 0
     problems: list[str] = []
     for user in sorted(users.values(), key=lambda u: (u.username, u.id)):
-        # The cinemas this user is compared against, in this turn.
-        covered = {
-            a.cinema_id: cinemas[a.cinema_id]
-            for a in actions
-            if user.id in users_of[a.id] and a.cinema_id in cinemas
-        }
+        # The cinemas this user is compared against, in this turn, with what for.
+        covered: dict[str, Covered] = {}
+        for a in actions:
+            if user.id in users_of[a.id] and a.cinema_id in cinemas:
+                covered.setdefault(a.cinema_id, Covered(cinemas[a.cinema_id])).add(a)
         try:
             async with db.begin_nested():  # a failing user must not undo the others
-                try:  # the newest watchlist additions, if the activity is not fetched anyway
-                    await activity_cache.sync(db, letterboxd, user.id)
-                except LetterboxdError as e:
-                    log.warning("Action %s: activity of %s not fetched: %s", action.id, user.id, e)
-                watchlist = await watchlists.get(db, letterboxd, user.id)
-                playing: dict[str, dict[str, TurnCinema]] = {}
-                for cinema_id, tc in covered.items():
-                    for film_id in tc.films.keys() & watchlist:
-                        playing.setdefault(film_id, {})[cinema_id] = tc
-                known_films = {f for (u, f) in states if u == user.id}
-                pending: list[tuple[str, dict[str, TurnCinema], set[str]]] = []
-                for film_id in sorted(playing.keys() | known_films):
-                    now_in = playing.get(film_id, {})
-                    state = states.get((user.id, film_id))
-                    before = set(state.cinema_ids) if state else set()
-                    # What the turn did not cover stays as it was.
-                    after = set(now_in) | (before - covered.keys())
-                    if set(now_in) - before:
-                        pending.append((film_id, now_in, set(now_in) - before))
-                    if after and state is None:
-                        state = states[(user.id, film_id)] = CinemaFilmState(
-                            set_id=action.set_id, letterboxd_id=user.id, film_id=film_id
-                        )
-                        db.add(state)
-                    if state is not None:
-                        if after:
-                            state.cinema_ids = sorted(after)
-                        else:
-                            await db.delete(state)
-                            del states[(user.id, film_id)]
-                pending.sort(key=lambda p: min(tc.films[p[0]].shows[0] for tc in p[1].values()))
-                for film_id, now_in, new in pending:
-                    film = await letterboxd_films.get_film(db, letterboxd, film_id)
+                pending = await _evaluate(db, letterboxd, action, user, covered, states)
+                pending.sort(
+                    key=lambda p: min(tc.films[p.film_id].shows[0] for tc in p.now_in.values())
+                )
+                for p in pending:
+                    film = await letterboxd_films.get_film(db, letterboxd, p.film_id)
                     showings = sorted(
                         (
-                            _showing(tc.cinema, tc.films[film_id], cinema_id in new)
-                            for cinema_id, tc in now_in.items()
+                            _showing(tc.cinema, tc.films[p.film_id], cinema_id in p.new)
+                            for cinema_id, tc in p.now_in.items()
                         ),
                         key=lambda s: (s.next_show, s.name),
                     )
@@ -207,6 +310,8 @@ async def run(
                             ),
                             film=await tracking.film_block(db, letterboxd, film),
                             cinemas=showings,
+                            source=p.source,  # type: ignore[arg-type]
+                            rating=p.rating,
                         ),
                     )
                     produced += 1

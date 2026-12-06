@@ -7,7 +7,14 @@ from .errors import (
     RateLimited,
     Unavailable,
 )
-from .models import ActivityItem, FilmStatistics, FilmSummary, ListSummary, MemberSummary
+from .models import (
+    ActivityItem,
+    FilmStatistics,
+    FilmSummary,
+    ListSummary,
+    MemberSummary,
+    WatchedFilm,
+)
 
 __all__ = [
     "ActivityItem",
@@ -22,4 +29,5 @@ __all__ = [
     "NotFound",
     "RateLimited",
     "Unavailable",
+    "WatchedFilm",
 ]

@@ -417,6 +417,7 @@ const GENERIC_KINDS = [
   "letterboxd-rankings",
   "letterboxd-unwatched",
   "letterboxd-watchlists",
+  "letterboxd-watched",
   "kinoheld-programs",
   "kinoheld-matches",
 ];
@@ -431,6 +432,7 @@ const KINDS = [
   "letterboxd-rankings",
   "letterboxd-unwatched",
   "letterboxd-watchlists",
+  "letterboxd-watched",
   "kinoheld-programs",
   "kinoheld-matches",
 ] as const;

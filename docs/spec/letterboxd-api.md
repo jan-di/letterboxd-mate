@@ -141,3 +141,16 @@ To be answered before the corresponding features are implemented:
 - terms of use regarding storing and caching Letterboxd data (they take precedence over
   [caching.md](caching.md) if stricter). We currently store only the public display snapshot of a
   member (id, username, display name, avatar URL).
+
+## Watched films and ratings
+
+Needed by the `watched` option of the [Cinema program](actions.md#cinema-program) action.
+
+- `GET /films?member=<id>&memberRelationship=Watched` returns the films the member has watched
+  (like the watchlist read with `InWatchlist`). The member's rating is read from the
+  member relationship that comes with each film when `member` is given
+  (`relationships[].relationship.rating`, 0.5 to 5; absent if not rated; verified against the live
+  API). The relationship also has `whenWatched`, which is not used (it may be missing). The API
+  can filter by rating itself (`memberMinRating`), but the whole list is cached with ratings so
+  that actions with different minimums share it.
+- A member whose data cannot be read answers 404, mapped to *not found*.

@@ -81,7 +81,7 @@ async def test_action_lifecycle(app, db, fake):
     assert (await alice.get(base(ws, "/actions"))).json() == []
 
     a = await make_action(alice, ws)
-    assert a["enabled"] is True and a["compare_with"] == ["watchlist"]
+    assert a["enabled"] is True and a["compare_with"] == ["watchlist"] and a["min_rating"] is None
     assert "name" not in a and "cinemas" not in a
     assert a["cinema"]["name"] == "Babylon" and a["cinema"]["image_url"] == "https://img/670.png"
     assert fake.calls == [("get", ("670",))]
@@ -326,3 +326,20 @@ async def test_compare_with(app, db, fake):
     r = await alice.patch(url, json={"compare_with": []})  # none is allowed
     assert r.status_code == 200 and r.json()["compare_with"] == []
     assert (await alice.get(base(ws, "/actions"))).json()[0]["compare_with"] == []
+
+
+async def test_minimum_rating_is_optional_and_validated(app, db, fake):
+    alice = await login(app, db, "alice")
+    ws = await make_set(alice)
+    a = await make_action(alice, ws)
+    assert a["min_rating"] is None
+    url = base(ws, f"/actions/{a['id']}")
+
+    r = await alice.patch(url, json={"min_rating": 4.5})
+    assert r.status_code == 200 and r.json()["min_rating"] == 4.5
+    r = await alice.patch(url, json={"enabled": False})  # left out: unchanged
+    assert r.json()["min_rating"] == 4.5
+    for bad in (0, 5.5, 3.3):
+        assert (await alice.patch(url, json={"min_rating": bad})).status_code in (400, 422)
+    r = await alice.patch(url, json={"min_rating": None})  # explicit null: no minimum
+    assert r.json()["min_rating"] is None

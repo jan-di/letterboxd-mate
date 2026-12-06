@@ -125,6 +125,7 @@ def _action_out(
         type=action.type,  # type: ignore[arg-type]
         enabled=action.enabled,
         compare_with=action.compare_with,  # type: ignore[arg-type]
+        min_rating=action.min_rating,
         cinema=_cinema_out(cinema) if cinema else None,
         activity_types=action.activity_types,  # type: ignore[arg-type]
         list=_list_out(lst) if lst else None,
@@ -296,6 +297,9 @@ async def update_action(
             show_rank=body.show_rank,
             sort=body.sort,
             limit=body.limit,
+            min_rating=(
+                body.min_rating if "min_rating" in body.model_fields_set else service.UNSET
+            ),
             letterboxd_user_ids=(
                 body.letterboxd_user_ids
                 if "letterboxd_user_ids" in body.model_fields_set

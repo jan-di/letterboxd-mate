@@ -115,7 +115,8 @@ class CinemaShowing(BaseModel):
 
 
 class CinemaMatch(MessageData):
-    """A film on a Letterboxd user's watchlist plays in a cinema (docs/spec/channels.md)."""
+    """A film on a Letterboxd user's watchlist, or one they watched, plays in a cinema
+    (docs/spec/channels.md)."""
 
     TYPE: ClassVar[str] = "cinema_match"
     VERSION: ClassVar[int] = 1
@@ -124,6 +125,8 @@ class CinemaMatch(MessageData):
     user: UserRef
     film: ActivityFilm
     cinemas: list[CinemaShowing]
+    source: Literal["watchlist", "watched"] = "watchlist"  # older messages: watchlist
+    rating: float | None = None  # watched: the user's stars (0.5-5), if rated
 
 
 class ActionFailed(MessageData):

@@ -58,7 +58,7 @@ export interface Place {
 }
 
 export type ActionType = "cinema_program" | "activity" | "track_list" | "track_dynamic_list";
-export type CompareWith = "watchlist";
+export type CompareWith = "watchlist" | "watched";
 export type ActivityType = "diary" | "review" | "watchlist" | "like" | "rating";
 export type ListSort =
   | "film_name"
@@ -87,6 +87,7 @@ export interface Action {
   type: ActionType;
   enabled: boolean;
   compare_with: CompareWith[] | null; // cinema_program
+  min_rating: number | null; // cinema_program: stars a watched film needs; null: any
   cinema: Cinema | null; // cinema_program
   activity_types: ActivityType[] | null; // activity
   list: LetterboxdList | null; // track_list
@@ -111,6 +112,7 @@ export interface ActionChanges {
   enabled?: boolean;
   letterboxd_user_ids?: string[] | null; // null: all users of the set
   compare_with?: CompareWith[];
+  min_rating?: number | null; // null: no minimum
   activity_types?: ActivityType[];
   track_next_unwatched?: boolean;
   show_rank?: boolean;
@@ -205,6 +207,8 @@ export interface CinemaMatch {
   when: string;
   user: LetterboxdUser;
   film: ActivityMessage["film"];
+  source?: "watchlist" | "watched"; // older messages lack it: watchlist
+  rating?: number; // watched: the user's stars, if rated
   cinemas: {
     name: string;
     city: string;

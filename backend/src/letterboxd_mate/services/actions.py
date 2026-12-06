@@ -44,7 +44,8 @@ TRACK_LIST = "track_list"
 TRACK_DYNAMIC_LIST = "track_dynamic_list"
 ACTION_TYPES = (CINEMA_PROGRAM, ACTIVITY, TRACK_LIST, TRACK_DYNAMIC_LIST)
 # What a cinema program can be compared with. May be none.
-COMPARE_WITH = ("watchlist",)
+COMPARE_WITH = ("watchlist", "watched")
+WATCHLIST_OPTION = "watchlist"  # the only one new actions start with
 # Which activity an `activity` action announces, in canonical order. May be none.
 ACTIVITY_TYPES = ("diary", "review", "watchlist", "like", "rating")
 # Orders of a dynamic list: our id -> Letterboxd API `sort` value.
@@ -68,7 +69,7 @@ MAX_LIMIT = 1000
 # Settings that can be changed after creation, per type (everything else must stay unset).
 # The identifying settings (cinema, list) are chosen at creation and never change.
 _FIELDS = {
-    CINEMA_PROGRAM: {"compare_with"},
+    CINEMA_PROGRAM: {"compare_with", "min_rating"},
     ACTIVITY: {"activity_types"},
     TRACK_LIST: {"track_next_unwatched", "show_rank"},
     TRACK_DYNAMIC_LIST: {"sort", "limit", "track_next_unwatched", "show_rank"},
@@ -341,7 +342,7 @@ async def create_action(
         # Adding is a deliberate act, so take current venue data (caching.md: hot data).
         await ensure_cinemas(db, kinoheld, [cinema_id], fresh=True)
         action.cinema_id = cinema_id
-        action.compare_with = list(COMPARE_WITH)
+        action.compare_with = [WATCHLIST_OPTION]  # the other options are opt-in
     elif type_ == ACTIVITY:
         action.activity_types = list(ACTIVITY_TYPES)
     else:
@@ -371,6 +372,7 @@ async def update_action(
     show_rank: bool | None = None,
     sort: str | None = None,
     limit: int | None = None,
+    min_rating: float | None | Unset = UNSET,
     letterboxd_user_ids: list[str] | None | Unset = UNSET,
 ) -> None:
     """Change the given fields; fields that do not belong to the action's type are rejected."""
@@ -383,6 +385,7 @@ async def update_action(
             "show_rank": show_rank,
             "sort": sort,
             "limit": limit,
+            "min_rating": None if isinstance(min_rating, Unset) else 0,  # None clears it
         }.items()
         if v is not None
     }
@@ -397,6 +400,10 @@ async def update_action(
         if not all(c in COMPARE_WITH for c in chosen):
             raise InvalidInput("Unknown thing to compare with.")
         action.compare_with = [c for c in COMPARE_WITH if c in chosen]  # canonical order
+    if not isinstance(min_rating, Unset):
+        if min_rating is not None and not (0.5 <= min_rating <= 5 and min_rating * 2 % 1 == 0):
+            raise InvalidInput("The minimum rating is 0.5 to 5 stars in half steps.")
+        action.min_rating = min_rating
     if activity_types is not None:
         chosen = list(dict.fromkeys(activity_types))
         if not all(c in ACTIVITY_TYPES for c in chosen):

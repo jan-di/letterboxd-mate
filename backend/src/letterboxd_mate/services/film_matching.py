@@ -116,9 +116,17 @@ def best_match(
     return None
 
 
+def _without_subtitle(title: str) -> str | None:
+    """The title before its last colon ("Heat: Live Viewing" -> "Heat"), if that is something."""
+    head = title.rsplit(":", 1)[0].strip()
+    return head if head != title and len(normalize(head)) >= 3 else None
+
+
 async def find(client: LetterboxdClient, wanted: ProgramFilm) -> tuple[FilmSummary, Score] | None:
     """Search Letterboxd for the film: by its original title, then (unless that was already
-    convincing) by its title."""
+    convincing) by its title. Letterboxd's search needs every word to occur in a title, so if
+    that found nothing acceptable, the titles are tried again without a subtitle ("...: Live
+    Viewing", an addition of the cinema that Letterboxd's title does not have)."""
     queries = list(dict.fromkeys(q for q in (wanted.title_original, wanted.title) if q))
     seen: dict[str, FilmSummary] = {}
     result = None
@@ -127,7 +135,15 @@ async def find(client: LetterboxdClient, wanted: ProgramFilm) -> tuple[FilmSumma
             seen.setdefault(film.id, film)
         result = best_match(wanted, list(seen.values()))
         if result and result[1].total >= CONFIDENT:
-            break
+            return result
+    if result is None:
+        shorter = [h for q in queries if (h := _without_subtitle(q))]
+        for query in dict.fromkeys(q for q in shorter if q not in queries):
+            for film in await client.search_films(query, limit=SEARCH_LIMIT):
+                seen.setdefault(film.id, film)
+            result = best_match(wanted, list(seen.values()))
+            if result:
+                break
     return result
 
 

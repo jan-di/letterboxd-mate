@@ -82,7 +82,10 @@ not by the clients, see [integrations.md](integrations.md)). Letterboxd's search
 
 1. **Candidates**: Letterboxd search for films (`/search`, `include=FilmSearchItem`) with the
    original title, if it differs, and the title. The second search only happens if the first did
-   not give a confident result. At most 10 results per search.
+   not give a confident result. At most 10 results per search. Letterboxd's search needs every
+   word to occur in a title, so if no candidate is accepted yet, the titles are searched again
+   **without a subtitle** (the part after the last colon, e.g. `: Live Viewing`, which cinemas
+   add to event screenings), provided what is left is at least 3 letters long.
 2. **Score** of a candidate (0 to 1), a weighted mean over the signals both sides have (missing
    data is skipped, not punished):
 

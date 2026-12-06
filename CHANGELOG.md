@@ -14,6 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- A film a user logs in their diary that is their announced next unwatched film of a tracked list now triggers an
+  immediate re-evaluation of that tracking instead of waiting for the hourly run.
 - The **cinema program** action now runs (hourly): it reads the program of the cinema from Kinoheld, matches its films
   to Letterboxd films (title search, scored by year, title, director and runtime; matches are cached for good) and
   announces films on the watchlist of a Letterboxd user when they start playing, play in another cinema, or come back.
@@ -21,6 +23,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   it runs and a link to Kinoheld. Cinemas of a Set that show the same film at the same time are combined into one
   message. Nothing is announced when a film stops playing. Links lead to the cinema's program filtered to the film, the
   message says how many showtimes the film has, and Telegram shows no link previews for it.
+- The **cinema program** action can also compare with the films a user has **watched** (new option next to the
+  watchlist, with an optional **minimum rating**), to announce a favourite that plays in a cinema again, e.g. for an
+  anniversary. A film that is already playing when you watch it stays silent: it is only announced once it has left
+  all cinemas of the Set and starts playing again. It is off for new actions. Watched films and their
+  ratings are cached (6 hours; admin cache browser).
 - Letterboxd watchlists are cached (6 hours) and kept up to date with the user's own watchlist activity.
 - Admin cache browser: Letterboxd watchlists, Kinoheld programs and Kinoheld film matches.
 - OIDC single sign-on as a second login method, configurable via `MATE_OIDC_*`. Password login and OIDC can be enabled
@@ -45,6 +52,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Docker image builds the frontend with Node.js 26.
 - Sessions now slide: active users stay signed in instead of being logged out 30 days after login.
 - Over HTTPS the session cookie is named `__Host-mate_session`; existing users must log in again once after the update.
+
+### Fixed
+
+- Event screenings whose Kinoheld title carries a subtitle that Letterboxd's title lacks (e.g. "BTS World Tour Arirang
+  Jakarta: Live Viewing") are now matched: if the full titles find nothing, the search is repeated without the subtitle.
+  Films that were already cached as "no match" are searched again after 7 days.
 
 ### Security
 

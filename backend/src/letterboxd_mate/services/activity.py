@@ -3,7 +3,7 @@
 import logging
 import uuid
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..letterboxd import LetterboxdClient, LetterboxdError, NotFound
@@ -16,8 +16,8 @@ from ..messaging.types import (
     SourceRef,
     UserRef,
 )
-from ..models import Action, ActionUserState, LetterboxdUser
-from . import activity_cache, film_stats, messages, rankings, tracking
+from ..models import Action, ActionUserState, LetterboxdUnwatched, LetterboxdUser
+from . import activity_cache, film_stats, messages, rankings, tasks, tracking
 from .action_runs import record_run
 from .actions import ACTIVITY, TRACK_DYNAMIC_LIST, TRACK_LIST
 
@@ -106,6 +106,41 @@ async def _message(
     )
 
 
+async def _retrack_watched(
+    db: AsyncSession, set_id: uuid.UUID, user: LetterboxdUser, film_ids: set[str]
+) -> None:
+    """The user logged these films: every enabled track action of the set whose announced next
+    unwatched film for them is one of these is evaluated again right away, without waiting for
+    the hourly run (docs/spec/actions.md#next-unwatched-tracking)."""
+    stmt = (
+        select(Action)
+        .join(ActionUserState, ActionUserState.action_id == Action.id)
+        .where(
+            Action.set_id == set_id,
+            Action.type.in_((TRACK_LIST, TRACK_DYNAMIC_LIST)),
+            Action.enabled,
+            Action.track_next_unwatched,
+            ActionUserState.letterboxd_id == user.id,
+            ActionUserState.film_id.in_(film_ids),
+        )
+    )
+    for action in await db.scalars(stmt):
+        # The shared "next unwatched" answer is up to SHARED_WINDOW old: it is stale now.
+        await db.execute(
+            delete(LetterboxdUnwatched).where(
+                LetterboxdUnwatched.source == tracking.source_of(action).unwatched_key,
+                LetterboxdUnwatched.letterboxd_id == user.id,
+            )
+        )
+        task_type = f"action.{action.type}.run"
+        await tasks.enqueue(
+            db,
+            task_type,
+            {"action_id": str(action.id)},
+            dedupe_key=f"{task_type}:{action.id}:watched",
+        )
+
+
 async def run(db: AsyncSession, client: LetterboxdClient, action_id: uuid.UUID) -> int:
     """One run of an activity action. Returns the number of messages it produced."""
     action = await db.get(Action, action_id)
@@ -137,6 +172,14 @@ async def run(db: AsyncSession, client: LetterboxdClient, action_id: uuid.UUID) 
                     )
                     db.add(state)
                     continue
+                logged = {
+                    d.film.id
+                    for _, _, d in await activity_cache.since(
+                        db, user.id, state.latest_activity_at, {"diary"}
+                    )
+                }
+                if logged:
+                    await _retrack_watched(db, action.set_id, user, logged)
                 if kinds:
                     for when, kind, data in await activity_cache.since(
                         db, user.id, state.latest_activity_at, kinds

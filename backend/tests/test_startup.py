@@ -17,6 +17,7 @@ async def test_startup_applies_migrations():
                 " letterboxd_films, letterboxd_rankings,"
                 " letterboxd_unwatched, letterboxd_film_stats, letterboxd_activity,"
                 " letterboxd_activity_sync, letterboxd_watchlist, letterboxd_watchlist_sync,"
+                " letterboxd_watched, letterboxd_watched_sync,"
                 " kinoheld_programs, kinoheld_film_matches, cinema_film_state,"
                 " action_cinemas, actions,"
                 " kinoheld_cinemas, letterboxd_lists,"

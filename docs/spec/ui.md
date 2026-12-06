@@ -61,7 +61,7 @@ the Dashboard).
   directors and statistics were part of the message show the block without them. Texts come
   from the language catalogs; the message itself holds no text.
 - **`cinema_match` frame**: a line naming the Letterboxd user and saying that the film is now
-  playing, then the standard film block with statistics, then the cinemas: each with its name
+  playing (for `watched`: that the user has watched it, with their rating, and it is back), then the standard film block with statistics, then the cinemas: each with its name
   (linked to Kinoheld) and city, a "new" tag where applicable, the next showtime (day and time,
   with "today", "tomorrow" or "in N days"), the number of showtimes and the weekdays it runs on.
 - **`action_failed` frame**: the action's type (and its cinema or list), the error and the time.
@@ -133,7 +133,8 @@ save button.
 - **Track next unwatched film** and **Show rank** (types `track_list`, `track_dynamic_list`):
   two checkboxes in the block.
 - **Compare with** (type `cinema_program`): a checkbox section in the block, one checkbox per
-  option; any option, also the last one, can be unchecked.
+  option; any option, also the last one, can be unchecked. While `watched` is checked, a
+  **minimum rating** select follows (no minimum, or 0.5 to 5 stars).
 
 ### Channels
 

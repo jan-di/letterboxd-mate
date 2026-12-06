@@ -291,6 +291,19 @@ def test_cinema_match_is_the_film_and_then_a_silent_list_of_cinemas():
     )
 
 
+def test_cinema_match_of_a_watched_film_names_the_rating():
+    m = cinema_match(
+        showing("Babylon", datetime(2026, 12, 6, 19, 30, tzinfo=CET), [date(2026, 12, 6)])
+    )
+    m.source, m.rating = "watched", 4.5
+    assert fmt.render(m)[0].text.startswith(
+        "🎟️ Ann\\_B has watched this film \\(★★★★½\\) and it is on the cinema program again:\n\n"
+    )
+    m.rating = None
+    assert "film and it is" in fmt.render(m)[0].text
+    assert "watched" in fmt.render(m, "de")[0].text or "gesehen" in fmt.render(m, "de")[0].text
+
+
 def test_cinema_match_counts_days_in_the_cinemas_calendar_and_marks_new_cinemas():
     # 00:30 on the 7th in Berlin is still the 6th in UTC: the message was written at 23:45 UTC
     m = CinemaMatch(

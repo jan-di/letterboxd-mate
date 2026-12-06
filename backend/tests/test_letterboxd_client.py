@@ -337,3 +337,26 @@ async def test_watchlist_reads_all_pages():
 
     client, _ = make_client(handler)
     assert [f.id for f in await client.watchlist("m1")] == ["a", "b"]
+
+
+async def test_watched_reads_all_pages_with_the_members_rating():
+    pages = {
+        None: {
+            "next": "c2",
+            "items": [
+                {
+                    "id": "a",
+                    "name": "A",
+                    "relationships": [{"member": {"id": "m1"}, "relationship": {"rating": 4.5}}],
+                }
+            ],
+        },
+        "c2": {"items": [{"id": "b", "name": "B"}]},  # watched, not rated
+    }
+
+    def handler(r: httpx.Request) -> httpx.Response:
+        assert r.url.params["member"] == "m1" and r.url.params["memberRelationship"] == "Watched"
+        return httpx.Response(200, json=pages[r.url.params.get("cursor")])
+
+    client, _ = make_client(handler)
+    assert [(w.film.id, w.rating) for w in await client.watched("m1")] == [("a", 4.5), ("b", None)]
