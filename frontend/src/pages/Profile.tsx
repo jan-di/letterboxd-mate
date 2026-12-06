@@ -52,6 +52,8 @@ export default function ProfilePage() {
   }
 
   if (!profile) return <p className="muted center">{t("common.loading")}</p>;
+  // Mirrors the backend rule: the last usable login method cannot be removed.
+  const lastMethod = !(profile.has_password && profile.password_login) && profile.identities.length <= 1;
   return (
     <>
       <h1>{t("profile.title")}</h1>
@@ -102,7 +104,13 @@ export default function ProfilePage() {
                       {t("profile.connections.since", { date: formatDateTime(i.created_at) })}
                     </span>
                   </span>
-                  <button type="button" className="secondary" onClick={() => void disconnect(i.id)}>
+                  <button
+                    type="button"
+                    className="secondary"
+                    disabled={lastMethod}
+                    title={lastMethod ? t("profile.disconnect.last") : undefined}
+                    onClick={() => void disconnect(i.id)}
+                  >
                     {t("profile.disconnect")}
                   </button>
                 </li>

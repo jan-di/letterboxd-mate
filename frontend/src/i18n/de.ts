@@ -70,6 +70,7 @@ const de: Record<Key, string> = {
   "profile.connect": "{name} verbinden",
   "profile.disconnect": "Trennen",
   "profile.disconnect.confirm": "Diese Verbindung trennen?",
+  "profile.disconnect.last": "Das ist deine einzige Anmeldemöglichkeit. Lege zuerst ein Passwort fest.",
 
   "dashboard.title": "Deine Sets",
   "dashboard.new": "Neues Set",

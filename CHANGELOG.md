@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The "Disconnect" button for an SSO connection is disabled when it is the only way to log in.
+
 ## [1.0.0] - 2026-12-06
 
 First release.

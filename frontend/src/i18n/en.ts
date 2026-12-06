@@ -68,6 +68,7 @@ const en = {
   "profile.connect": "Connect {name}",
   "profile.disconnect": "Disconnect",
   "profile.disconnect.confirm": "Disconnect this connection?",
+  "profile.disconnect.last": "This is your only way to log in. Set a password first.",
 
   "dashboard.title": "Your sets",
   "dashboard.new": "New set",
