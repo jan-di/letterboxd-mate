@@ -10,6 +10,7 @@ import {
 } from "react";
 import { useBlocker } from "react-router-dom";
 import { ApiError } from "../api";
+import { useConfirm } from "./Confirm";
 import { useI18n } from "../i18n";
 
 /**
@@ -38,6 +39,7 @@ const Ctx = createContext<Registry | null>(null);
 
 export function DirtyProvider({ children }: { children: ReactNode }) {
   const { t } = useI18n();
+  const confirm = useConfirm();
   const sections = useRef(new Map<string, DirtySection>());
   const [count, setCount] = useState(0);
   const [issues, setIssues] = useState<string[]>([]);
@@ -102,9 +104,11 @@ export function DirtyProvider({ children }: { children: ReactNode }) {
   );
   useEffect(() => {
     if (blocker.state !== "blocked") return;
-    if (confirm(t("dirty.leave"))) blocker.proceed();
-    else blocker.reset();
-  }, [blocker, t]);
+    void confirm({ message: t("dirty.leave"), confirmLabel: t("dirty.discard"), danger: true }).then((ok) => {
+      if (ok) blocker.proceed();
+      else blocker.reset();
+    });
+  }, [blocker, t, confirm]);
 
   return (
     <Ctx.Provider value={registry}>

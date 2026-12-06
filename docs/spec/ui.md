@@ -14,6 +14,12 @@ this document only says how they are presented.
 - **Multi-language**: German (`de`) and English (`en`), see [Languages](#languages).
 - **Accessible basics**: keyboard operable, visible focus, sufficient contrast, touch targets of at
   least 44 px, no information conveyed by color alone.
+- **In-app controls, not native popups**: confirmation questions, dropdowns/comboboxes and similar
+  pop-up controls are built in React (modal `<dialog>` elements and custom components styled like
+  the rest of the app), never with the browser's or OS's own pop-ups (`window.confirm`, `alert`,
+  `prompt`, native `<select>` dropdowns). They must still be keyboard operable and accessible.
+  The only exception is the browser's own prompt when closing or reloading the tab with unsaved
+  changes, which cannot be replaced.
 
 ## Always visible: who is logged in
 

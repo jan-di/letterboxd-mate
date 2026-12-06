@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useSearchParams } from "react-router-dom";
 import { api, type Profile } from "../api";
+import { useConfirm } from "../components/Confirm";
 import { oidcErrorMessage, SsoButton, useProviders } from "../components/Sso";
 import { useI18n } from "../i18n";
 
 /** Own login methods: password and OIDC connections (docs/spec/auth.md). */
 export default function ProfilePage() {
+  const confirm = useConfirm();
   const { t, formatDateTime } = useI18n();
   const providers = useProviders();
   const [params] = useSearchParams();
@@ -40,7 +42,7 @@ export default function ProfilePage() {
   }
 
   async function disconnect(id: string) {
-    if (!confirm(t("profile.disconnect.confirm"))) return;
+    if (!(await confirm({ message: t("profile.disconnect.confirm"), confirmLabel: t("common.disconnect"), danger: true }))) return;
     setError(null);
     setNotice(null);
     try {

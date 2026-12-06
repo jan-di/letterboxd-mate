@@ -16,6 +16,7 @@ import {
   useRouteError,
 } from "react-router-dom";
 import { AuthProvider, useAuth } from "./auth";
+import { ConfirmProvider } from "./components/Confirm";
 import { AdminLayout, AppLayout } from "./components/Layout";
 import { I18nProvider, useI18n } from "./i18n";
 import Admin from "./pages/Admin";
@@ -85,7 +86,9 @@ const router = createBrowserRouter(
       element={
         <I18nProvider>
           <AuthProvider>
-            <Outlet />
+            <ConfirmProvider>
+              <Outlet />
+            </ConfirmProvider>
           </AuthProvider>
         </I18nProvider>
       }

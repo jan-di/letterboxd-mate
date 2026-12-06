@@ -180,6 +180,9 @@ dialog.modal {
 dialog.modal::backdrop { background: #000a; }
 dialog.modal > .title-row { margin-bottom: 1rem; align-items: flex-start; }
 dialog.modal > .title-row button.icon { flex: none; }
+dialog.confirm { width: min(26rem, 94vw); }
+dialog.confirm p { margin: 0 0 1.25rem; }
+.confirm-actions { justify-content: flex-end; }
 dialog.modal h1.disp { font-size: clamp(1.5rem, 5vw, 2rem); }
 
 /* ---- admin table ---- */

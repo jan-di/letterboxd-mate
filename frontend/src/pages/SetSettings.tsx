@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { api, ApiError, type Member, type Role, type FilmSet } from "../api";
 import { useAuth } from "../auth";
+import { useConfirm } from "../components/Confirm";
 import { DirtyProvider, useDirtySection } from "../components/Dirty";
 import { Back, Plus } from "../components/icons";
 import { useBackdropClose } from "../components/useBackdropClose";
@@ -26,6 +27,7 @@ export default function SetSettings() {
 }
 
 function Settings({ set, onChange }: { set: FilmSet; onChange: (w: FilmSet) => void }) {
+  const confirm = useConfirm();
   const { user } = useAuth();
   const { t } = useI18n();
   const navigate = useNavigate();
@@ -150,7 +152,7 @@ function Settings({ set, onChange }: { set: FilmSet; onChange: (w: FilmSet) => v
   });
 
   async function removeTestMessages() {
-    if (!confirm(t("settings.deleteTestsConfirm"))) return;
+    if (!(await confirm({ message: t("settings.deleteTestsConfirm"), confirmLabel: t("common.remove"), danger: true }))) return;
     setNotice("");
     try {
       await api.deleteTestMessages(id);
@@ -161,7 +163,7 @@ function Settings({ set, onChange }: { set: FilmSet; onChange: (w: FilmSet) => v
   }
 
   async function remove() {
-    if (!confirm(t("settings.deleteConfirm", { name: set.name }))) return;
+    if (!(await confirm({ message: t("settings.deleteConfirm", { name: set.name }), confirmLabel: t("common.delete"), danger: true }))) return;
     try {
       await api.deleteSet(id);
       navigate("/", { replace: true });
