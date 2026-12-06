@@ -93,6 +93,7 @@ All via `MATE_*` environment variables (a `backend/.env` file is read in develop
 | `MATE_OIDC_NAME` | `OIDC` | Label of the login button |
 | `MATE_OIDC_SCOPES` | `openid profile email` | |
 | `MATE_SESSION_TTL_DAYS` | 30 | |
+| `MATE_FORWARDED_ALLOW_IPS` | `127.0.0.1` | Reverse proxies whose `X-Forwarded-For` is trusted (`*` = all). Behind a proxy, set it to the proxy's address, or login throttling sees only the proxy's IP |
 | `MATE_INVITE_TTL_HOURS` | 72 | |
 | `MATE_AUTO_MIGRATE` | true | Apply pending migrations on every startup (any way of starting the app) |
 | `MATE_STATIC_DIR` | unset | Built frontend; set to `/app/static` in the image |
@@ -104,41 +105,16 @@ All via `MATE_*` environment variables (a `backend/.env` file is read in develop
 
 ## Deployment
 
-```sh
-docker build -t letterboxd-mate .
-docker run --env-file .env.prod -p 8000:8000 letterboxd-mate
-```
-
-CI (`.github/workflows/docker.yml`) builds a multi-arch (`linux/amd64`, `linux/arm64`) image and pushes it to
-`ghcr.io/jan-di/letterboxd-mate`: `edge` and `sha-…` for `main`, `1.2.3` / `1.2` for `v*` tags. Pull requests only build.
-
-For a complete setup use the hardened [docker/compose.yml](docker/compose.yml) (Postgres, API and worker):
+letterboxd-mate is designed to run behind a TLS-terminating reverse proxy: set `MATE_PUBLIC_URL` to the
+`https://` address and, if needed, `MATE_FORWARDED_ALLOW_IPS` to the proxy's address. Start from the example
+files: [docker/compose.yml](docker/compose.yml) (Postgres, app and worker) and
+[docker/.env.example](docker/.env.example).
 
 ```sh
-cp docker/.env.example docker/.env      # fill in POSTGRES_PASSWORD, MATE_PUBLIC_URL, tokens
+cp docker/.env.example docker/.env      # fill it in
 docker compose -f docker/compose.yml up -d
 docker compose -f docker/compose.yml exec app mate user create NAME --admin
 ```
-
-It runs everything as an unprivileged user with all capabilities dropped, `no-new-privileges`, a read-only
-root filesystem, resource limits and an internal-only database network. The app is published on
-`127.0.0.1:8000` only, for your reverse proxy.
-
-The app applies pending migrations on startup. The root `compose.yaml` Postgres is for development only; otherwise point `MATE_DATABASE_URL` at your own database.
-Run it behind a TLS-terminating reverse proxy and set `MATE_PUBLIC_URL` to the `https://` address.
-
-## Security notes
-
-- Passwords: Argon2id. Sessions: random token in an HttpOnly, SameSite=Lax cookie; only its SHA-256
-  is stored in Postgres, so sessions are revocable and a DB leak doesn't expose live tokens.
-- OIDC: authorization code flow with PKCE, `state` and `nonce`; the ID token signature, issuer, audience and
-  expiry are verified. The flow is bound to the starting browser by a cookie and expires after 10 minutes.
-- CSRF: state-changing `/api` calls must carry `X-Mate-CSRF: 1` (the SPA does this).
-- Login throttle (in memory: single process, resets on restart), per 15 min: 5 attempts per IP + username
-  (cleared by a successful login), 20 per IP, 50 per username; 10 invalid invite tokens per IP.
-  Behind a reverse proxy set `MATE_FORWARDED_ALLOW_IPS` to the proxy's address, or the limits see only the proxy's IP.
-- Sessions expire 30 days after last use. Over HTTPS the cookie is `__Host-` prefixed and `Secure`; the app also
-  sends CSP, HSTS, `X-Frame-Options: DENY` and `nosniff`.
 
 ## License
 
