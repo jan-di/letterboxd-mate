@@ -379,6 +379,8 @@ class Message(Base):
     type: Mapped[str] = mapped_column(String(50))
     version: Mapped[int] = mapped_column(Integer)
     payload: Mapped[dict] = mapped_column(JSONB)
+    # Produced by a test run of an action (docs/spec/actions.md#test-run), not by real activity.
+    test: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 

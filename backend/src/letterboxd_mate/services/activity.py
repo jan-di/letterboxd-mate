@@ -2,6 +2,7 @@
 
 import logging
 import uuid
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -141,8 +142,15 @@ async def _retrack_watched(
         )
 
 
-async def run(db: AsyncSession, client: LetterboxdClient, action_id: uuid.UUID) -> int:
-    """One run of an activity action. Returns the number of messages it produced."""
+TEST_WINDOW = timedelta(days=7)  # what a test run announces
+
+
+async def run(
+    db: AsyncSession, client: LetterboxdClient, action_id: uuid.UUID, *, force: bool = False
+) -> int:
+    """One run of an activity action. Returns the number of messages it produced. `force` (a
+    test run): announce the activity of the last 7 days instead of what is newer than the state;
+    the state moves as usual."""
     action = await db.get(Action, action_id)
     if action is None or not action.enabled or action.type != ACTIVITY:
         return 0
@@ -164,14 +172,15 @@ async def run(db: AsyncSession, client: LetterboxdClient, action_id: uuid.UUID) 
                 state = states.get(user.id)
                 if state is None:
                     # First time this action sees the user: the newest activity is the
-                    # baseline, nothing from before is announced.
+                    # baseline, nothing from before is announced (a test run does announce).
                     states[user.id] = state = ActionUserState(
                         action_id=action.id,
                         letterboxd_id=user.id,
                         latest_activity_at=synced.newest_at,
                     )
                     db.add(state)
-                    continue
+                    if not force:
+                        continue
                 logged = {
                     d.film.id
                     for _, _, d in await activity_cache.since(
@@ -181,11 +190,12 @@ async def run(db: AsyncSession, client: LetterboxdClient, action_id: uuid.UUID) 
                 if logged:
                     await _retrack_watched(db, action.set_id, user, logged)
                 if kinds:
-                    for when, kind, data in await activity_cache.since(
-                        db, user.id, state.latest_activity_at, kinds
-                    ):
+                    if force:
+                        await activity_cache.backfill(db, client, user.id, TEST_WINDOW)
+                    after = datetime.now(UTC) - TEST_WINDOW if force else state.latest_activity_at
+                    for when, kind, data in await activity_cache.since(db, user.id, after, kinds):
                         message = await _message(db, client, user, kind, when, data, ranks)
-                        await messages.publish(db, action.set_id, action.id, message)
+                        await messages.publish(db, action.set_id, action.id, message, test=force)
                         produced += 1
                 if synced.newest_at and (
                     state.latest_activity_at is None or synced.newest_at > state.latest_activity_at

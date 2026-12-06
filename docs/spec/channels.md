@@ -103,7 +103,11 @@ see it. A channel type without text (none so far) has no language setting.
   setting accepts.
 
 A message is stored as: id, Set, the action that produced it (kept as a reference that is
-cleared when the action is deleted), type, schema version, payload (JSON) and time.
+cleared when the action is deleted), type, schema version, payload (JSON), time and the **test
+flag**. The flag is set on messages of an action's [test run](actions.md#test-run); it is not part
+of the payload. The app feed shows such a message with a *Test* tag, Telegram adds a line
+("🧪 Test run: not new activity") above its first chat message and sends all its chat
+messages silently (no notification).
 
 Types so far:
 
@@ -201,7 +205,9 @@ though its task is retried, and a later success replaces it. The settings show t
 Every external channel has a **test message**: a Manager can have the app send a short message
 to the channel at any time, to check that it works. It is sent immediately (not queued), so the
 result or the error is shown at once. Test messages are not stored as messages and do not appear
-in the feed. A channel type's handler provides its test message. Test messages are limited to one
+in the feed (so they carry no stored test flag), but they are presented like the messages of an
+action's [test run](actions.md#test-run): same *Test* marking (for Telegram the line above the
+text) and silent. A channel type's handler provides its test message. Test messages are limited to one
 every 5 seconds per channel.
 
 #### Link to the set

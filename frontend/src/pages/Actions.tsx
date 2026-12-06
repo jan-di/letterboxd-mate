@@ -367,6 +367,17 @@ function ActionBlock({
   const { t } = useI18n();
   const [draft, setDraft] = useState<Draft>(() => draftOf(action));
   const bodyId = `action-${action.id}`;
+  const [test, setTest] = useState<{ state: "sending" } | { state: "queued" } | { state: "failed"; error: string }>();
+
+  async function runTest() {
+    setTest({ state: "sending" });
+    try {
+      await api.testAction(setId, action.id);
+      setTest({ state: "queued" });
+    } catch (e) {
+      setTest({ state: "failed", error: e instanceof ApiError ? e.message : t("common.requestFailed") });
+    }
+  }
 
   // Users removed from the set meanwhile are not part of a selection any more.
   const userIds = draft.user_ids && draft.user_ids.filter((x) => users.some((u) => u.id === x));
@@ -612,8 +623,27 @@ function ActionBlock({
               {action.last_ok ? t("channels.ok") : t("channels.failedWith", { error: action.last_error ?? "" })}
             </p>
           )}
+          {test && (
+            <p className={test.state === "failed" ? "error" : "muted"} role="status">
+              {test.state === "sending"
+                ? t("actions.testing")
+                : test.state === "queued"
+                  ? t("actions.testQueued")
+                  : test.error}
+            </p>
+          )}
           {manager && (
             <div className="end">
+              {!isNew && !removed && (
+                <button
+                  className="secondary"
+                  disabled={dirty || test?.state === "sending"}
+                  title={dirty ? t("actions.testNeedsSave") : undefined}
+                  onClick={() => void runTest()}
+                >
+                  {t("actions.test")}
+                </button>
+              )}
               {removed ? (
                 <button className="secondary" onClick={onRestore}>
                   {t("settings.undo")}

@@ -234,6 +234,21 @@ async def test_unchanged_run_is_silent_and_a_change_is_seen_next_run(db, lb):
     assert (last.payload["film"]["id"], last.payload["rank"]) == ("c", 3)
 
 
+async def test_forced_run_announces_again_and_marks_the_messages_as_test(db, lb):
+    ws = await make_set(db)
+    action = await add_list_action(db, ws)
+    await db.commit()
+    assert await tracking.run(db, lb, action.id) == 1
+    await db.commit()
+    assert await tracking.run(db, lb, action.id) == 0  # nothing changed: silent
+
+    assert await tracking.run(db, lb, action.id, force=True) == 1
+    await db.commit()
+    first, again = await messages_of(db, ws)
+    assert (first.test, again.test) == (False, True)
+    assert again.payload == first.payload | {}
+
+
 async def test_rank_change_alone_is_announced(db, lb):
     ws = await make_set(db)
     action = await add_list_action(db, ws)

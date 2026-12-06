@@ -83,6 +83,7 @@ const de: Record<Key, string> = {
 
   "feed.empty": "Noch keine Nachrichten. Sie erscheinen hier, sobald Aktionen laufen.",
   "feed.title": "Feed",
+  "feed.test": "Test",
   "feed.kind.next_unwatched": "Nächster ungesehener",
   "feed.kind.cinema_match": "Im Kino",
   "feed.cinemaMatch": "hat einen Film auf der Watchlist aus dem Kinoprogramm",
@@ -139,6 +140,9 @@ const de: Record<Key, string> = {
   "settings.addMemberButton": "Mitglied hinzufügen",
   "settings.viewerNote": "Du bist Betrachter: Du siehst alles hier, kannst aber nichts ändern.",
   "settings.danger": "Gefahrenbereich",
+  "settings.deleteTests": "Alle Testnachrichten entfernen",
+  "settings.deleteTestsConfirm": "Alle Nachrichten aus Testläufen aus dem Feed entfernen?",
+  "settings.deleteTestsDone": "Testnachrichten entfernt.",
   "settings.delete": "Set löschen",
   "settings.deleteConfirm": "Set „{name}“ und alles darin löschen?",
 
@@ -158,6 +162,10 @@ const de: Record<Key, string> = {
   "actions.disabled": "Inaktiv",
   "actions.lastRun": "Letzter Lauf",
   "actions.expand": "Einstellungen von {name} anzeigen",
+  "actions.test": "Testen",
+  "actions.testing": "Wird eingereiht …",
+  "actions.testQueued": "Testlauf eingereiht. Seine Nachrichten sind als Testnachrichten markiert.",
+  "actions.testNeedsSave": "Speichere zuerst deine Änderungen: Der Test nutzt die gespeicherten Einstellungen.",
   "actions.delete": "Aktion löschen",
   "actions.deleteConfirm": "Aktion „{name}“ löschen?",
 

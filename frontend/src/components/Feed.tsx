@@ -311,27 +311,27 @@ function MessageFrame({ message, n }: { message: FeedMessage; n: number }) {
   if (message.type === "activity") {
     const data = message.payload as ActivityMessage;
     return (
-      <Frame n={n} kind={t(`feed.kind.activity.${data.kind}`)}>
+      <Frame n={n} test={message.test} kind={t(`feed.kind.activity.${data.kind}`)}>
         <ActivityBody data={data} />
       </Frame>
     );
   }
   if (message.type === "cinema_match") {
     return (
-      <Frame n={n} kind={t("feed.kind.cinema_match")}>
+      <Frame n={n} test={message.test} kind={t("feed.kind.cinema_match")}>
         <CinemaMatchBody data={message.payload as CinemaMatch} when={message.created_at} />
       </Frame>
     );
   }
   if (message.type !== "next_unwatched") {
     return (
-      <Frame n={n}>
+      <Frame n={n} test={message.test}>
         <p className="muted">{t("feed.unknownType")}</p>
       </Frame>
     );
   }
   return (
-    <Frame n={n} kind={t("feed.kind.next_unwatched")}>
+    <Frame n={n} test={message.test} kind={t("feed.kind.next_unwatched")}>
       <NextUnwatchedBody data={message.payload as NextUnwatched} when={message.created_at} />
     </Frame>
   );

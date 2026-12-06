@@ -80,6 +80,7 @@ const en = {
 
   "feed.empty": "No messages yet. They show up here as soon as actions run.",
   "feed.title": "Feed",
+  "feed.test": "Test",
   "feed.kind.next_unwatched": "Next unwatched",
   "feed.kind.cinema_match": "In cinemas",
   "feed.cinemaMatch": "has this film on the watchlist. It is on the cinema program:",
@@ -136,6 +137,9 @@ const en = {
   "settings.addMemberButton": "Add member",
   "settings.viewerNote": "You are a viewer: you can see everything here but not change it.",
   "settings.danger": "Danger zone",
+  "settings.deleteTests": "Remove all test messages",
+  "settings.deleteTestsConfirm": "Remove all messages from test runs from the feed?",
+  "settings.deleteTestsDone": "Test messages removed.",
   "settings.delete": "Delete set",
   "settings.deleteConfirm": "Delete set “{name}” and everything in it?",
 
@@ -155,6 +159,10 @@ const en = {
   "actions.disabled": "Disabled",
   "actions.lastRun": "Last run",
   "actions.expand": "Show settings of {name}",
+  "actions.test": "Test",
+  "actions.testing": "Queuing…",
+  "actions.testQueued": "Test run queued. Its messages are marked as test messages.",
+  "actions.testNeedsSave": "Save your changes first: the test uses the saved settings.",
   "actions.delete": "Delete action",
   "actions.deleteConfirm": "Delete action “{name}”?",
 

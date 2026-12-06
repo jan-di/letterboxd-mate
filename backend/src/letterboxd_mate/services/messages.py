@@ -15,7 +15,12 @@ DELIVER_TASK = "channel.deliver"
 
 
 async def publish(
-    db: AsyncSession, set_id: uuid.UUID, action_id: uuid.UUID | None, data: MessageData
+    db: AsyncSession,
+    set_id: uuid.UUID,
+    action_id: uuid.UUID | None,
+    data: MessageData,
+    *,
+    test: bool = False,
 ) -> Message:
     """Store the message (this is what the app feed shows) and, in the same transaction, enqueue
     one delivery task per external channel of the set."""
@@ -25,6 +30,7 @@ async def publish(
         action_id=action_id,
         type=data.TYPE,
         version=data.VERSION,
+        test=test,
         # Not the transaction's time: keeps the order of messages written in one run.
         created_at=func.clock_timestamp(),
         payload=data.model_dump(mode="json", exclude_none=True),
@@ -81,6 +87,12 @@ async def feed(
     )
     page = rows[:limit]
     return page, (_cursor(page[-1]) if len(rows) > limit else None)
+
+
+async def delete_tests(db: AsyncSession, set_id: uuid.UUID) -> int:
+    """Remove the messages of test runs of a set (undelivered ones are dropped by the worker)."""
+    res = await db.execute(delete(Message).where(Message.set_id == set_id, Message.test))
+    return res.rowcount
 
 
 async def purge(db: AsyncSession, older_than: timedelta) -> int:

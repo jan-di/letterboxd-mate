@@ -170,8 +170,10 @@ async def _evaluate(
     user: LetterboxdUser,
     covered: dict[str, Covered],
     states: dict[tuple[str, str, str], CinemaFilmState],
+    force: bool = False,
 ) -> list[Announcement]:
-    """What to announce for the user in this turn; updates the state."""
+    """What to announce for the user in this turn; updates the state. `force` (a test run):
+    everything that matches now is announced, whatever the state was."""
     set_id = action.set_id
     announcements: dict[str, Announcement] = {}
 
@@ -189,7 +191,7 @@ async def _evaluate(
                 playing.setdefault(film_id, {})[cinema_id] = tc
         before_of = await _advance(db, states, set_id, user.id, WATCHLIST, on_watchlist, playing)
         for film_id, now_in in playing.items():
-            new = set(now_in) - before_of[film_id]
+            new = set(now_in) if force else set(now_in) - before_of[film_id]
             if new:
                 announcements[film_id] = Announcement(film_id, WATCHLIST, now_in, new)
 
@@ -205,7 +207,7 @@ async def _evaluate(
                 playing.setdefault(film_id, {})[cinema_id] = tc
         before_of = await _advance(db, states, set_id, user.id, WATCHED, on_watched, playing)
         for film_id, now_in in playing.items():
-            if film_id not in seen or before_of[film_id]:
+            if film_id not in seen or (before_of[film_id] and not force):
                 continue
             rating = seen[film_id]
             matching = {c: tc for c, tc in now_in.items() if covered[c].qualifies(rating)}
@@ -219,9 +221,15 @@ async def _evaluate(
 
 
 async def run(
-    db: AsyncSession, kinoheld: KinoheldClient, letterboxd: LetterboxdClient, action_id: uuid.UUID
+    db: AsyncSession,
+    kinoheld: KinoheldClient,
+    letterboxd: LetterboxdClient,
+    action_id: uuid.UUID,
+    *,
+    force: bool = False,
 ) -> int:
-    """One run of a cinema program action. Returns the number of messages it produced."""
+    """One run of a cinema program action. Returns the number of messages it produced. `force`
+    (a test run): announce every current match of the turn, whatever the state was."""
     action = await db.get(Action, action_id)
     if (
         action is None
@@ -283,7 +291,7 @@ async def run(
                 covered.setdefault(a.cinema_id, Covered(cinemas[a.cinema_id])).add(a)
         try:
             async with db.begin_nested():  # a failing user must not undo the others
-                pending = await _evaluate(db, letterboxd, action, user, covered, states)
+                pending = await _evaluate(db, letterboxd, action, user, covered, states, force)
                 pending.sort(
                     key=lambda p: min(tc.films[p.film_id].shows[0] for tc in p.now_in.values())
                 )
@@ -313,6 +321,7 @@ async def run(
                             source=p.source,  # type: ignore[arg-type]
                             rating=p.rating,
                         ),
+                        test=force,
                     )
                     produced += 1
         except NotFound as e:  # private or removed; anything else fails the run (retried)

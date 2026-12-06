@@ -391,6 +391,7 @@ class MessageOut(Response):
     type: str
     version: int
     payload: dict  # the message type's data (docs/spec/channels.md#message-types)
+    test: bool  # from a test run of an action
     created_at: datetime
 
 

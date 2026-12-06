@@ -40,6 +40,7 @@ function Settings({ set, onChange }: { set: FilmSet; onChange: (w: FilmSet) => v
   const [addedMembers, setAddedMembers] = useState<NewMember[]>([]); // not added yet
   const [addingMember, setAddingMember] = useState(false);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState(""); // outcome of an immediate action
 
   const fail = useCallback(
     (e: unknown) => setError(e instanceof ApiError ? e.message : t("common.requestFailed")),
@@ -147,6 +148,17 @@ function Settings({ set, onChange }: { set: FilmSet; onChange: (w: FilmSet) => v
       if (message) throw new Error(message);
     },
   });
+
+  async function removeTestMessages() {
+    if (!confirm(t("settings.deleteTestsConfirm"))) return;
+    setNotice("");
+    try {
+      await api.deleteTestMessages(id);
+      setNotice(t("settings.deleteTestsDone"));
+    } catch (e) {
+      fail(e);
+    }
+  }
 
   async function remove() {
     if (!confirm(t("settings.deleteConfirm", { name: set.name }))) return;
@@ -298,7 +310,15 @@ function Settings({ set, onChange }: { set: FilmSet; onChange: (w: FilmSet) => v
       {manager && (
         <section className="panel danger-zone">
           <h2 className="disp">{t("settings.danger")}</h2>
+          {notice && (
+            <p className="muted" role="status">
+              {notice}
+            </p>
+          )}
           <div className="end">
+            <button className="danger" onClick={() => void removeTestMessages()}>
+              {t("settings.deleteTests")}
+            </button>
             <button className="danger" onClick={() => void remove()}>
               {t("settings.delete")}
             </button>

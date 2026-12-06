@@ -306,6 +306,7 @@ export interface FeedMessage {
   type: string;
   version: number;
   payload: unknown;
+  test: boolean; // from a test run of an action
   created_at: string;
 }
 
@@ -372,6 +373,7 @@ export const api = {
   set: (id: string) => request<FilmSet>("GET", `/api/sets/${id}`),
   renameSet: (id: string, name: string) =>
     request<FilmSet>("PATCH", `/api/sets/${id}`, { name }),
+  deleteTestMessages: (id: string) => request<void>("DELETE", `/api/sets/${id}/messages/test`),
   deleteSet: (id: string) => request<void>("DELETE", `/api/sets/${id}`),
   members: (id: string) => request<Member[]>("GET", `/api/sets/${id}/members`),
   addMember: (id: string, username: string, role: Role) =>
@@ -405,6 +407,8 @@ export const api = {
     actionId: string,
     changes: ActionChanges,
   ) => request<Action>("PATCH", `/api/sets/${id}/actions/${actionId}`, changes),
+  testAction: (id: string, actionId: string) =>
+    request<void>("POST", `/api/sets/${id}/actions/${actionId}/test`),
   deleteAction: (id: string, actionId: string) =>
     request<void>("DELETE", `/api/sets/${id}/actions/${actionId}`),
   searchCinemas: (id: string, s: CinemaSearch) => {

@@ -81,3 +81,25 @@ async def test_old_messages_are_purged(settings, app, db):
     await worker.run_next()
     left = list(await db.scalars(select(Message).execution_options(populate_existing=True)))
     assert len(left) == 1
+
+
+async def test_manager_removes_all_test_messages_of_the_set(app, db):
+    from sqlalchemy import select
+
+    from letterboxd_mate.models import Message
+
+    alice = await login(app, db, "alice")
+    bob = await login(app, db, "bob")
+    ws, other = await make_set(alice), await make_set(alice, "Other")
+    await add_member(alice, ws, "bob")
+    for s, test in ((ws, False), (ws, True), (other, True)):
+        db.add(Message(set_id=uuid.UUID(s["id"]), type="x", version=1, payload={}, test=test))
+    await db.commit()
+    url = f"/api/sets/{ws['id']}/messages/test"
+
+    assert (await bob.delete(url)).status_code == 403
+    assert (await alice.delete(url)).status_code == 204
+    left = list(await db.scalars(select(Message).execution_options(populate_existing=True)))
+    assert sorted((str(m.set_id), m.test) for m in left) == sorted(
+        [(ws["id"], False), (other["id"], True)]
+    )

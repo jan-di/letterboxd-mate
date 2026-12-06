@@ -352,6 +352,24 @@ async def test_nothing_is_repeated_and_programs_and_matches_are_cached(db, kh, l
     assert lb.count("watchlist") == 1
 
 
+async def test_forced_run_announces_current_matches_again_as_test(db, kh, lb):
+    ws = await make_set(db)
+    action = await add_cinema_action(db, ws)
+    kh.programs["C1"] = [kfilm("1")]
+    lb.watchlists["U1"] = ["heat"]
+    await db.commit()
+    assert await run(db, kh, lb, action) == 1
+    assert await run(db, kh, lb, action) == 0
+
+    n = await cinema_program.run(db, kh, lb, action.id, force=True)
+    await db.commit()
+    assert n == 1
+    first, again = await messages_of(db, ws)
+    assert (first.test, again.test) == (False, True)
+    assert [c["new"] for c in again.payload["cinemas"]] == [True]
+    assert await run(db, kh, lb, action) == 0  # and the state is unharmed
+
+
 async def test_gone_is_silent_and_coming_back_is_announced_again(db, kh, lb):
     ws = await make_set(db)
     action = await add_cinema_action(db, ws)

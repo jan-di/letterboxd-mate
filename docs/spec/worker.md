@@ -88,6 +88,10 @@ a pending task, the end of a throttle window, or 60 s. `NOTIFY` is only a hint t
   | `activity` | `action.activity.run` | 2 minutes |
   | `cinema_program` | `action.cinema_program.run` | 1 hour |
 
+Besides its scheduled runs, an action run task can be queued by hand as a **test run**
+([actions.md](actions.md#test-run)): payload `force: true`, a single attempt, `dedupe_key`
+`<task type>:<action id>:test`. The run handlers pass the flag on to the run.
+
 ## Messages and channels
 
 An action run writes its [messages](channels.md#messages) (this is also what the app feed shows)

@@ -5,8 +5,10 @@ import uuid
 from fastapi import APIRouter, HTTPException, Query, status
 
 from ..services import messages
-from .deps import DB, AnyMember
+from .deps import DB, AnyMember, Manager
 from .schemas import ERRORS, ErrorOut, MessagesOut
+
+MANAGER_ONLY = {403: {"model": ErrorOut, "description": "Manager role required"}}
 
 router = APIRouter(
     prefix="/api/sets/{set_id}/messages",
@@ -31,3 +33,10 @@ async def feed(
     except ValueError as e:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(e)) from None
     return MessagesOut(items=page, next_cursor=next_cursor)
+
+
+@router.delete("/test", status_code=status.HTTP_204_NO_CONTENT, responses=MANAGER_ONLY)
+async def delete_test_messages(set_id: uuid.UUID, access: Manager, db: DB):
+    """Remove all messages that came from test runs of the set's actions."""
+    await messages.delete_tests(db, set_id)
+    await db.commit()

@@ -101,8 +101,11 @@ async def source_ref(
     )
 
 
-async def run(db: AsyncSession, client: LetterboxdClient, action_id: uuid.UUID) -> int:
-    """One run of a track action. Returns the number of messages it produced."""
+async def run(
+    db: AsyncSession, client: LetterboxdClient, action_id: uuid.UUID, *, force: bool = False
+) -> int:
+    """One run of a track action. Returns the number of messages it produced. `force` (a test
+    run): announce the current next unwatched film of every user even if it did not change."""
     action = await db.get(Action, action_id)
     if (
         action is None
@@ -151,7 +154,11 @@ async def run(db: AsyncSession, client: LetterboxdClient, action_id: uuid.UUID) 
                         continue  # inconsistent for now (the list just changed); next run
                     film_id = None  # beyond the limit of a dynamic list: nothing left to watch
                 state = states.get(user.id)
-                if state is not None and (state.film_id, state.rank) == (film_id, rank):
+                if (
+                    not force
+                    and state is not None
+                    and (state.film_id, state.rank) == (film_id, rank)
+                ):
                     continue
                 if ref is None:
                     ref = await source_ref(db, client, source)
@@ -171,6 +178,7 @@ async def run(db: AsyncSession, client: LetterboxdClient, action_id: uuid.UUID) 
                         film=await film_block(db, client, film) if film else None,
                         rank=rank,
                     ),
+                    test=force,
                 )
                 if state is None:
                     state = states[user.id] = ActionUserState(

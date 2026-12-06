@@ -50,6 +50,8 @@ def _errors() -> Iterator[None]:
         yield
     except (service.NotFound, letterboxd_lists.NotFound) as e:
         raise HTTPException(status.HTTP_404_NOT_FOUND, str(e)) from None
+    except service.Busy as e:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(e)) from None
     except (
         service.InvalidInput,
         letterboxd_lists.InvalidInput,
@@ -309,6 +311,23 @@ async def update_action(
     out = await _out(db, action)
     await db.commit()
     return out
+
+
+@router.post(
+    "/actions/{action_id}/test",
+    status_code=status.HTTP_202_ACCEPTED,
+    responses={
+        **MANAGER_ONLY,
+        409: {"model": ErrorOut, "description": "A run of the action is already queued or running"},
+    },
+)
+async def test_action(set_id: uuid.UUID, action_id: uuid.UUID, access: Manager, db: DB):
+    """Queue a test run of the saved action: it announces again what it would announce, whatever
+    its state is; the messages are marked as test messages."""
+    with _errors():
+        action = await service.get_action(db, access.set, action_id)
+        await service.request_test(db, action)
+    await db.commit()
 
 
 @router.delete(

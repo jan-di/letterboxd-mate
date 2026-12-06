@@ -153,6 +153,33 @@ async def test_first_run_is_only_a_baseline_then_new_activity_is_announced_oldes
     assert len(await messages_of(db, ws)) == 2
 
 
+async def test_forced_run_announces_the_last_seven_days_as_test(db, lb):
+    ws = await make_set(db)
+    action = await add_activity_action(db, ws, types=("like",))
+    now = datetime.now(UTC)
+
+    def ago(days: float, film_id: str) -> dict:
+        when = (now - timedelta(days=days)).isoformat().replace("+00:00", "Z")
+        return {**like(0, film_id), "whenCreated": when}
+
+    lb.activity["U1"] = [ago(1, "new"), ago(3, "mid"), ago(10, "old")]
+    await db.commit()
+
+    # The user is not known yet: a normal run is a baseline, a test run is not.
+    n = await activity.run(db, lb, action.id, force=True)
+    await db.commit()
+    assert n == 2
+    msgs = await messages_of(db, ws)
+    assert [(m.payload["film"]["id"], m.test) for m in msgs] == [("mid", True), ("new", True)]
+
+    # The state moved as usual: the next normal run announces nothing, and the test can repeat.
+    await age_sync(db)
+    assert await run(db, lb, action) == 0
+    assert await activity.run(db, lb, action.id, force=True) == 2
+    await db.commit()
+    assert len(await messages_of(db, ws)) == 4
+
+
 async def test_only_selected_types_but_state_moves_over_all(db, lb):
     ws = await make_set(db)
     action = await add_activity_action(db, ws, types=("like",))

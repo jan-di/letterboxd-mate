@@ -1,11 +1,16 @@
 """Action types activity, track_list and track_dynamic_list (docs/spec/actions.md)."""
 
+import uuid
+
 import pytest
+from sqlalchemy import select
 from test_actions_api import FakeKinoheld, cinema
 from test_admin_api import admin_login
 from test_sets_api import add_member, login, make_set
 
 from letterboxd_mate.letterboxd import ListSummary, NotFound, Unavailable
+from letterboxd_mate.models import Task
+from letterboxd_mate.services import tasks as tasks_svc
 from letterboxd_mate.services.letterboxd_lists import InvalidInput, parse_list_url
 
 
@@ -291,3 +296,49 @@ async def test_list_snapshot_is_cached_and_browsable_by_admin(app, db, fake):
     assert (await admin.get("/api/admin/cache/letterboxd-lists?q=ALICE")).json()["total"] == 1
     assert (await admin.get("/api/admin/cache/letterboxd-lists?q=zzz")).json()["total"] == 0
     assert (await alice.get("/api/admin/cache/letterboxd-lists")).status_code == 403
+
+
+async def test_test_run_is_queued_once_with_force(app, db, fake):
+    alice = await login(app, db, "alice")
+    ws = await make_set(alice)
+    a = await make(alice, ws, "activity")
+    url = base(ws, f"/actions/{a['id']}/test")
+
+    assert (await alice.post(url)).status_code == 202
+    tasks = list(await db.scalars(select(Task).where(Task.type == "action.activity.run")))
+    assert [(t.payload, t.max_attempts) for t in tasks] == [
+        ({"action_id": a["id"], "force": True}, 1)
+    ]
+    r = await alice.post(url)  # queued already
+    assert r.status_code == 409 and "already" in r.json()["detail"]
+
+    # Also while a scheduled run of the action is open, and again once everything is done.
+    tasks[0].status = "done"
+    await db.commit()
+    await tasks_svc.enqueue(
+        db,
+        "action.activity.run",
+        {"action_id": a["id"]},
+        dedupe_key=f"action.activity.run:{a['id']}",
+    )
+    await db.commit()
+    assert (await alice.post(url)).status_code == 409
+
+
+async def test_test_run_needs_something_to_do_and_a_manager(app, db, fake):
+    alice = await login(app, db, "alice")
+    bob = await login(app, db, "bob")
+    ws = await make_set(alice)
+    await add_member(alice, ws, "bob")
+    a = await make(alice, ws, "activity")
+    url = base(ws, f"/actions/{a['id']}/test")
+
+    assert (await bob.post(url)).status_code == 403
+    for changes in ({"enabled": False}, {"enabled": True, "activity_types": []}):
+        await alice.patch(base(ws, f"/actions/{a['id']}"), json=changes)
+        assert (await alice.post(url)).status_code == 422, changes
+    t = await make(alice, ws, "track_list")
+    await alice.patch(base(ws, f"/actions/{t['id']}"), json={"track_next_unwatched": False})
+    assert (await alice.post(base(ws, f"/actions/{t['id']}/test"))).status_code == 422
+    assert (await alice.post(base(ws, f"/actions/{uuid.uuid4()}/test"))).status_code == 404
+    assert list(await db.scalars(select(Task))) == []

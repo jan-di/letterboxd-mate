@@ -337,7 +337,7 @@ fieldset.compare legend { padding: 0; margin-bottom: .5rem; }
 .avatar-stack .avatar { width: 1.9rem; height: 1.9rem; font-size: .8rem; box-shadow: 0 0 0 2px var(--surface-2); }
 .avatar-stack .avatar + .avatar { margin-left: -.55rem; }
 .avatar-stack .avatar.more { font-size: .72rem; color: var(--muted); }
-.end { display: flex; justify-content: flex-end; }
+.end { display: flex; justify-content: flex-end; gap: .5rem; }
 
 /* ---- Feed messages ---- */
 .feed-film { display: grid; grid-template-columns: 4.5rem 1fr; gap: .8rem; align-items: start; }

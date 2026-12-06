@@ -8,7 +8,7 @@ changes of what users see.
 import html
 import math
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from telegram.helpers import escape_markdown
 
@@ -97,7 +97,8 @@ TEXTS: dict[str, dict[str, str]] = {
         "done": "🏁 {name} is done with {source}:",
         "done.list": "No more unwatched films found on this list.",
         "done.dynamic": "No more unwatched films found.",
-        "check": "✅ Test message\nThis chat receives the messages of the set {set}.",
+        "test": "🧪 Test run: not new activity",
+        "check": "✅ This chat receives the messages of the set {set}.",
         "start.connected": "👋 Hi! This chat receives the messages of: {names}.",
         "start.more": "To connect it to another set, send me {command}.",
         "start.unconnected": (
@@ -143,7 +144,8 @@ TEXTS: dict[str, dict[str, str]] = {
         "done": "🏁 {name} hat alle Filme gesehen aus {source}:",
         "done.list": "Keine ungesehenen Filme mehr in dieser Liste gefunden.",
         "done.dynamic": "Keine ungesehenen Filme mehr gefunden.",
-        "check": "✅ Testnachricht\nDieser Chat erhält die Nachrichten des Sets {set}.",
+        "test": "🧪 Testlauf: keine neue Aktivität",
+        "check": "✅ Dieser Chat erhält die Nachrichten des Sets {set}.",
         "start.connected": "👋 Hallo! Dieser Chat erhält die Nachrichten von: {names}.",
         "start.more": "Um ihn mit einem weiteren Set zu verbinden, sende mir {command}.",
         "start.unconnected": (
@@ -210,6 +212,14 @@ def render(data: MessageData, lang: str = DEFAULT_LANGUAGE) -> list[ChatMessage]
     raise ValueError(f"No Telegram presentation for message type {data.TYPE!r}")
 
 
+def mark_test(parts: list[ChatMessage], lang: str = DEFAULT_LANGUAGE) -> list[ChatMessage]:
+    """Mark the message as coming from a test run: a line on top of its first chat message, and
+    no notification sound for any part."""
+    first, *rest = parts
+    first = replace(first, text=f"{tr(lang, 'test')}\n{first.text}")
+    return [replace(m, silent=True) for m in (first, *rest)]
+
+
 # --- next unwatched --------------------------------------------------------------------
 
 
@@ -239,7 +249,7 @@ def next_unwatched(m: NextUnwatched, lang: str = DEFAULT_LANGUAGE) -> list[ChatM
     caption = tr(lang, "done", name=name, source=source) + "\n"
     key = "done.list" if m.source.kind == "list" else "done.dynamic"
     caption += f"_{tr(lang, key)}_"
-    return [ChatMessage(caption, MARKDOWN)]
+    return [ChatMessage(caption, MARKDOWN, no_preview=True)]
 
 
 # --- cinema match ----------------------------------------------------------------------
@@ -446,7 +456,8 @@ def manage_link(set_name: str, url: str, lang: str) -> str:
 
 def check_message(set_name: str, url: str, lang: str = DEFAULT_LANGUAGE) -> ChatMessage:
     text = tr(lang, "check", set=f"*{esc(set_name)}*")
-    return ChatMessage(f"{text}\n\n{manage_link(set_name, url, lang)}", MARKDOWN, silent=True)
+    message = ChatMessage(f"{text}\n\n{manage_link(set_name, url, lang)}", MARKDOWN)
+    return mark_test([message], lang)[0]  # like the messages of a test run
 
 
 def start_message(connected_to: list[tuple[str, str]], lang: str = DEFAULT_LANGUAGE) -> ChatMessage:

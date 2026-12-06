@@ -348,7 +348,7 @@ async def test_test_message(app, db, bot, worker):
 
     assert (await owner.post(f"{base}/{channel['id']}/test")).status_code == 204
     (kind, sent) = bot.sent[0]
-    assert kind == "text" and sent["chat_id"] == 4711 and "Test message" in sent["text"]
+    assert kind == "text" and sent["chat_id"] == 4711 and "Test run" in sent["text"]
     assert "Movie night" in sent["text"]
     # It links to the set's settings.
     assert f"[⚙️ Manage Movie night](http://test/sets/{ws['id']}/settings)" in (sent["text"])
@@ -762,14 +762,14 @@ async def test_channel_language_defaults_to_the_pairing_persons_and_can_be_chang
     url = f"{base}/{channel['id']}"
     bot.sent.clear()
     await owner.post(f"{url}/test")
-    assert "Testnachricht" in bot.sent[0][1]["text"]
+    assert "Testlauf" in bot.sent[0][1]["text"]
 
     r = await owner.patch(url, json={"language": "en"})
     assert r.status_code == 200 and r.json()["language"] == "en"
     app.state.channel_tests.clear()
     bot.sent.clear()
     await owner.post(f"{url}/test")
-    assert "Test message" in bot.sent[0][1]["text"]
+    assert "Test run" in bot.sent[0][1]["text"]
 
     assert (await owner.patch(url, json={"language": "fr"})).status_code == 422
 

@@ -155,7 +155,7 @@ async def _run_activity(db: AsyncSession, task: Task, ctx: WorkerContext) -> Non
         raise RuntimeError("The Letterboxd integration is not configured.")
     action_id = uuid.UUID(task.payload["action_id"])
     try:
-        n = await activity.run(db, ctx.letterboxd, action_id)
+        n = await activity.run(db, ctx.letterboxd, action_id, force=bool(task.payload.get("force")))
     except Exception as e:
         await _record_failure(db, action_id, e)
         raise
@@ -170,7 +170,7 @@ async def _run_track(db: AsyncSession, task: Task, ctx: WorkerContext) -> None:
         raise RuntimeError("The Letterboxd integration is not configured.")
     action_id = uuid.UUID(task.payload["action_id"])
     try:
-        n = await tracking.run(db, ctx.letterboxd, action_id)
+        n = await tracking.run(db, ctx.letterboxd, action_id, force=bool(task.payload.get("force")))
     except Exception as e:
         await _record_failure(db, action_id, e)
         raise
@@ -186,7 +186,9 @@ async def _run_cinema_program(db: AsyncSession, task: Task, ctx: WorkerContext) 
         raise RuntimeError("The Letterboxd integration is not configured.")
     action_id = uuid.UUID(task.payload["action_id"])
     try:
-        n = await cinema_program.run(db, ctx.kinoheld, ctx.letterboxd, action_id)
+        n = await cinema_program.run(
+            db, ctx.kinoheld, ctx.letterboxd, action_id, force=bool(task.payload.get("force"))
+        )
     except Exception as e:
         await _record_failure(db, action_id, e)
         raise

@@ -7,7 +7,7 @@ import unicodedata
 import uuid
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, exists, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -28,8 +28,9 @@ from ..models import (
     LetterboxdList,
     LetterboxdUser,
     SetLetterboxdUser,
+    Task,
 )
-from . import letterboxd_lists
+from . import letterboxd_lists, tasks
 
 CINEMA_TTL = timedelta(days=30)
 MIN_QUERY_LENGTH = 2
@@ -87,6 +88,10 @@ class NotFound(ActionError):
 
 
 class InvalidInput(ActionError):
+    pass
+
+
+class Busy(ActionError):
     pass
 
 
@@ -427,3 +432,35 @@ async def update_action(
 async def delete_action(db: AsyncSession, action: Action) -> None:
     await db.delete(action)
     await db.flush()
+
+
+async def request_test(db: AsyncSession, action: Action) -> None:
+    """Queue a test run (docs/spec/actions.md#test-run): the run of the saved configuration with
+    `force`. Refused if the action would do nothing, or if a run of it is already open."""
+    if not action.enabled:
+        raise InvalidInput("The action is disabled.")
+    if action.type in (TRACK_LIST, TRACK_DYNAMIC_LIST) and not action.track_next_unwatched:
+        raise InvalidInput("Tracking the next unwatched film is off.")
+    if action.type == CINEMA_PROGRAM and not action.compare_with:
+        raise InvalidInput("The action compares with nothing.")
+    if action.type == ACTIVITY and not action.activity_types:
+        raise InvalidInput("No activity types are selected.")
+    task_type = f"action.{action.type}.run"
+    busy = await db.scalar(
+        select(
+            exists().where(
+                Task.type == task_type,
+                Task.status.in_(tasks.OPEN),
+                Task.payload["action_id"].astext == str(action.id),
+            )
+        )
+    )
+    if busy:
+        raise Busy("A run of this action is already queued or running.")
+    await tasks.enqueue(
+        db,
+        task_type,
+        {"action_id": str(action.id), "force": True},
+        max_attempts=1,  # a test is answered once, not retried minutes later
+        dedupe_key=f"{task_type}:{action.id}:test",
+    )

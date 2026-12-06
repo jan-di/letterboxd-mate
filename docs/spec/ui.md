@@ -74,7 +74,8 @@ the Dashboard).
   clicked.
 - Settings consist of sections, in this order: general (rename), Letterboxd users (with the add
   assistant, see [letterboxd-users.md](letterboxd-users.md)), **actions**, **channels**, members, and last the
-  danger zone (delete Set: Manager only).
+  danger zone (Manager only: remove all [test messages](actions.md#test-run) of the Set, which
+  does not touch other messages; delete Set).
 - Viewers see the same sections without any controls that change something.
 - Destructive operations (delete Set, remove member) ask for confirmation.
 
@@ -123,7 +124,10 @@ save button.
   type by title; equal titles keep the order of creation.
 - Managers add an action by choosing a predefined type. For types with an identifying setting the
   next step is the selector; the action is created by picking. Other types are added
-  to the draft immediately (and created when the page is saved). Reorder is not required. Managers can remove an action. Viewers can expand blocks
+  to the draft immediately (and created when the page is saved). Reorder is not required. Managers can remove an action and, for a saved action without unsaved changes, start a
+[test run](actions.md#test-run) with the *Test* button of its block (the block then says that the
+run was queued, or why it was refused, e.g. because a run is already queued or running). Messages
+of test runs carry a *Test* tag in the feed. Viewers can expand blocks
   but not change anything.
 - **Basic controls**, the same in every block, in one row (wrapping on narrow screens): the
   **enabled** switch and the **Users** control, a dropdown with "All" (default) and

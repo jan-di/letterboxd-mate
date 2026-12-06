@@ -327,3 +327,20 @@ def test_cinema_messages_have_no_link_preview_and_count_showtimes():
     assert first.no_preview and second.no_preview
     assert "\\(1 showtime\\)" in second.text
     assert "\\(1 Vorstellung\\)" in fmt.render(m, "de")[1].text
+
+
+def test_test_messages_get_a_line_above_the_first_chat_message_only():
+    parts = [fmt.ChatMessage("a", "MarkdownV2"), fmt.ChatMessage("b", "MarkdownV2")]
+    en, de = fmt.mark_test(parts, "en"), fmt.mark_test(parts, "de")
+    assert en[0].text == "🧪 Test run: not new activity\na" and en[1].text == "b"
+    assert all(m.silent for m in en + de)  # no notification
+    assert de[0].text.startswith("🧪 Testlauf") and de[0].text.endswith("\na")
+
+
+def test_done_message_has_no_link_preview():
+    m = NextUnwatched(
+        user=UserRef(id="u", username="u", display_name="U"),
+        source=SourceRef(kind="dynamic_list", sort="popularity", limit=100, url="https://x.test/"),
+    )
+    (part,) = fmt.next_unwatched(m, "de")
+    assert part.no_preview

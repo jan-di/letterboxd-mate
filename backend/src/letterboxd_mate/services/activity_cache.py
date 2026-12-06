@@ -95,20 +95,8 @@ def _now() -> datetime:
     return datetime.now(UTC)
 
 
-async def sync(
-    db: AsyncSession, client: LetterboxdClient, member_id: str
-) -> LetterboxdActivitySync:
-    """Bring the member's cached activity up to date, unless that happened within the window.
-
-    Raises the client's NotFound if the member's data cannot be read."""
-    state = await db.get(LetterboxdActivitySync, member_id)
-    if state is not None and _now() - state.fetched_at < ACTIVITY_WINDOW:
-        return state
-    items = await client.member_activity(
-        member_id,
-        since=state.newest_at if state else None,
-        limit=MAX_SYNC_ITEMS if state else FIRST_SYNC_ITEMS,
-    )
+async def _store(db: AsyncSession, member_id: str, items: list[ActivityItem]) -> list[dict]:
+    """Cache the items we handle; returns the stored rows."""
     rows = []
     for item in items:
         normalized = normalize(item)
@@ -125,6 +113,35 @@ async def sync(
             )
     if rows:
         await db.execute(insert(LetterboxdActivity).values(rows).on_conflict_do_nothing())
+    return rows
+
+
+async def backfill(
+    db: AsyncSession, client: LetterboxdClient, member_id: str, window: timedelta
+) -> None:
+    """Make sure the last `window` of the member's activity is cached (a test run needs it; a
+    first sync only takes the newest item). The sync state is left alone, and so is the cached
+    watchlist: the old items say nothing about what is on it now."""
+    items = await client.member_activity(member_id, since=_now() - window, limit=MAX_SYNC_ITEMS)
+    await _store(db, member_id, items)
+
+
+async def sync(
+    db: AsyncSession, client: LetterboxdClient, member_id: str
+) -> LetterboxdActivitySync:
+    """Bring the member's cached activity up to date, unless that happened within the window.
+
+    Raises the client's NotFound if the member's data cannot be read."""
+    state = await db.get(LetterboxdActivitySync, member_id)
+    if state is not None and _now() - state.fetched_at < ACTIVITY_WINDOW:
+        return state
+    items = await client.member_activity(
+        member_id,
+        since=state.newest_at if state else None,
+        limit=MAX_SYNC_ITEMS if state else FIRST_SYNC_ITEMS,
+    )
+    rows = await _store(db, member_id, items)
+    if rows:
         # We know these happened just now: keep the cached watchlist up to date (caching.md).
         await watchlists.add(
             db, member_id, [r["film_id"] for r in rows if r["type"] == "watchlist"]

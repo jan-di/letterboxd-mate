@@ -33,6 +33,34 @@ Letterboxd's own errors show a generic error: details stay in the worker's log. 
 unwatched film* off) record nothing. The UI shows it in the block like the
 [last send attempt of a channel](channels.md#test-message).
 
+## Test run
+
+A Manager can start a **test run** of a saved action (button *Test* in its block; not for a new
+or edited action, the test uses the **saved** configuration). It is a run as in
+[Execution](#execution) with **force**: the action announces again what it would announce,
+whatever its state says, so the output can be seen on demand.
+
+- The messages of a test run are marked as **test messages** (`test` flag of the
+  [message](channels.md#messages)): the app feed and the channels show them as such, so nobody
+  mistakes them for new activity.
+- A test run is refused if the action would do nothing anyway (disabled, or its type's switches
+  select nothing: *Track next unwatched film* off, no *Compare with*, no activity types), and
+  **while a run of the same action is queued or running** (scheduled, triggered or test).
+- A Manager can remove all test messages of the Set in one go (danger zone of the settings).
+- It is queued like any run (task of the type's run task with `force`, one attempt only, no
+  retry) and its outcome is recorded as the action's [last run](#status).
+- Force means, per type:
+  - **Next unwatched tracking**: every active user's current next unwatched film (or *done*) is
+    announced, even if film and rank are unchanged.
+  - **Activity**: the activity of the selected types of the **last 7 days** is announced, oldest
+    first (it is fetched if the cache does not reach back that far), instead of what is newer
+    than the state; this includes users the action has not seen yet (no baseline).
+  - **Cinema program**: every current match of the turn is announced (watchlist, and watched
+    matches that qualify), with all its cinemas marked as new.
+- A test run does not change what later runs announce: the state is moved as a normal run would
+  move it (activity: to the newest activity), so what a test run announced is not announced
+  again as new.
+
 ## Letterboxd users per action
 
 - By default an action uses **all** [Letterboxd users](letterboxd-users.md) of its Set.

@@ -101,6 +101,8 @@ class TelegramHandler:
         if message.version != cls.VERSION:
             raise RuntimeError(f"Unsupported {message.type} message version {message.version}")
         parts = fmt.render(cls.model_validate(message.payload), row.language)
+        if message.test:
+            parts = fmt.mark_test(parts, row.language)
         bot = _bot(ctx)
         for i, part in enumerate(parts):
             if i:

@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Actions have a *Test* button: it queues a test run of the saved action that announces again what it would announce (next unwatched film, the activity of the last 7 days, current cinema matches) even if nothing changed. Its messages are marked as test messages in the feed and in Telegram. A test is refused while a run of the action is queued or running. The danger zone of the Set settings has a button to remove all test messages.
 - Lists can also be added with a `letterboxd.com/<user>/list/<name>/` link, not only `boxd.it` share links.
 
 ### Fixed
