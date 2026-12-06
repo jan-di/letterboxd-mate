@@ -258,6 +258,66 @@ class LetterboxdActivitySync(Base):
     fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
+class LetterboxdWatchlist(Base):
+    """A film on a member's cached watchlist (docs/spec/caching.md). Only members with a
+    `letterboxd_watchlist_sync` row have a (complete) watchlist here."""
+
+    __tablename__ = "letterboxd_watchlist"
+
+    member_id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    film_id: Mapped[str] = mapped_column(String(32), primary_key=True)
+
+
+class LetterboxdWatchlistSync(Base):
+    """When a member's watchlist was last read in full."""
+
+    __tablename__ = "letterboxd_watchlist_sync"
+
+    member_id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class KinoheldProgram(Base):
+    """Cached program of a cinema, shared across sets (docs/spec/caching.md). `data` is
+    `kinoheld.Program` as JSON."""
+
+    __tablename__ = "kinoheld_programs"
+
+    cinema_id: Mapped[str] = mapped_column(
+        ForeignKey("kinoheld_cinemas.id", ondelete="CASCADE"), primary_key=True
+    )
+    data: Mapped[dict] = mapped_column(JSONB)
+    fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class KinoheldFilmMatch(Base):
+    """The Letterboxd film a Kinoheld film was matched to (docs/spec/kinoheld-api.md), or None
+    if none was found. Shared across sets."""
+
+    __tablename__ = "kinoheld_film_matches"
+
+    movie_id: Mapped[str] = mapped_column(String(32), primary_key=True)  # the Kinoheld film id
+    title: Mapped[str] = mapped_column(String(300))  # for people browsing the cache
+    film_id: Mapped[str | None] = mapped_column(String(32), default=None, index=True)
+    score: Mapped[float | None] = mapped_column(Float, default=None)  # of the match
+    fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class CinemaFilmState(Base):
+    """What a set last announced about a film for a Letterboxd user: the cinemas it was shown
+    in then (docs/spec/actions.md#cinema-program-execution). Absent: not shown anywhere."""
+
+    __tablename__ = "cinema_film_state"
+
+    set_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("sets.id", ondelete="CASCADE"), primary_key=True
+    )
+    letterboxd_id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    film_id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    cinema_ids: Mapped[list[str]] = mapped_column(ARRAY(String(32)))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 class ActionUserState(Base):
     """What a track action last announced for a Letterboxd user (docs/spec/actions.md)."""
 

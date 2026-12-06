@@ -86,8 +86,7 @@ a pending task, the end of a throttle window, or 60 s. `NOTIFY` is only a hint t
   | `track_list` | `action.track_list.run` | 1 hour |
   | `track_dynamic_list` | `action.track_dynamic_list.run` | 1 hour |
   | `activity` | `action.activity.run` | 2 minutes |
-
-  The other types' triggers are still *Placeholder*, so they do not run.
+  | `cinema_program` | `action.cinema_program.run` | 1 hour |
 
 ## Messages and channels
 

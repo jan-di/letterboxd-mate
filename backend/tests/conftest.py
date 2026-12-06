@@ -57,7 +57,8 @@ async def _clean_db():
             text(
                 "TRUNCATE tasks, worker_heartbeat, letterboxd_films, letterboxd_rankings,"
                 " letterboxd_unwatched, letterboxd_film_stats, letterboxd_activity,"
-                " letterboxd_activity_sync, users, sessions, invites, sets,"
+                " letterboxd_activity_sync, letterboxd_watchlist, letterboxd_watchlist_sync,"
+                " kinoheld_film_matches, users, sessions, invites, sets,"
                 " set_members, letterboxd_users, kinoheld_cinemas, letterboxd_lists CASCADE"
             )
         )

@@ -176,3 +176,90 @@ async def test_image_prefers_thumbnail_then_hero_and_ignores_fallbacks():
         [c] = await client.search_cinemas("x")
         assert c.image_url == expected, images
     assert 'url(params: {width: 160, height: 160, fit: "crop"})' in seen[0]["query"]
+
+
+def program_entry(movie_id, title, *groups, **movie):
+    """Shape as observed from `programByMovie` (extra fields are ignored)."""
+    return {
+        "movie": {
+            "id": movie_id,
+            "title": title,
+            "titleOriginal": movie.pop("titleOriginal", None),
+            "productionYear": movie.pop("productionYear", "2026"),
+            "released": movie.pop("released", "2026-11-19"),
+            "duration": movie.pop("duration", 159),
+            "urlSlug": f"{title.lower()}-slug",
+            "directors": [{"name": "Francis Lawrence", "tmdbId": "10943"}],
+            "somethingNew": 1,
+            **movie,
+        },
+        "showGroups": list(groups),
+    }
+
+
+def group(*times, cinema=True):
+    return {
+        "cinema": {"urlSlug": "cinemaxx", "city": {"urlSlug": "wuerzburg"}} if cinema else None,
+        "shows": {"data": [{"beginning": t} for t in times]},
+    }
+
+
+def program_page(*entries, more=False):
+    page = {"paginatorInfo": {"hasMorePages": more}, "data": list(entries)}
+    return {"data": {"programByMovie": page}}
+
+
+async def test_program_merges_versions_sorts_shows_and_parses_the_film():
+    entry = program_entry(
+        "104293",
+        "Die Tribute von Panem",
+        group("2026-12-07T14:15:00+01:00", "2026-12-06T11:30:00+01:00"),
+        group("2026-12-06T11:30:00+01:00", "2026-12-08T20:00:00+01:00"),
+        titleOriginal="The Hunger Games",
+    )
+    empty = program_entry("2", "No shows", group())
+    client, seen = make_client(lambda r: httpx.Response(200, json=program_page(entry, empty)))
+    program = await client.get_program("233")
+
+    assert seen[0]["variables"] == {"cinemaIds": ["233"], "first": 50, "page": 1}
+    assert (program.cinema_slug, program.city_slug) == ("cinemaxx", "wuerzburg")
+    [film] = program.films  # a film without showtimes is not on the program
+    assert (film.id, film.title, film.title_original) == (
+        "104293",
+        "Die Tribute von Panem",
+        "The Hunger Games",
+    )
+    assert (film.year, film.release_year, film.duration) == (2026, 2026, 159)
+    assert film.directors == ["Francis Lawrence"]
+    assert [s.isoformat() for s in film.shows] == [
+        "2026-12-06T11:30:00+01:00",  # sorted, and the shared showtime only once
+        "2026-12-07T14:15:00+01:00",
+        "2026-12-08T20:00:00+01:00",
+    ]
+    assert (
+        program.film_url(film) == "https://www.kinoheld.de/kino/wuerzburg/cinemaxx"
+        "/vorstellungen?showGroups=die tribute von panem-slug"
+    )
+
+
+async def test_program_follows_pages_and_tolerates_odd_years():
+    pages = {
+        1: program_page(
+            program_entry("1", "A", group("2026-12-06T11:30:00+01:00"), productionYear="n/a"),
+            more=True,
+        ),
+        2: program_page(program_entry("2", "B", group("2026-12-06T12:30:00+01:00", cinema=False))),
+    }
+    client, seen = make_client(
+        lambda r: httpx.Response(200, json=pages[json.loads(r.content)["variables"]["page"]])
+    )
+    program = await client.get_program("1")
+    assert [(f.id, f.year) for f in program.films] == [("1", None), ("2", 2026)]
+    assert len(seen) == 2
+
+
+async def test_program_with_an_unexpected_shape_fails_clearly():
+    bad = {"data": {"programByMovie": {"data": [{"movie": {"id": "1"}}], "paginatorInfo": {}}}}
+    client, _ = make_client(lambda r: httpx.Response(200, json=bad))
+    with pytest.raises(Unavailable):
+        await client.get_program("1")

@@ -13,7 +13,16 @@ from dataclasses import dataclass
 from telegram.helpers import escape_markdown
 
 from ..markup import safe_html
-from .types import ActionFailed, Activity, ActivityFilm, MessageData, NextUnwatched, SourceRef
+from .types import (
+    ActionFailed,
+    Activity,
+    ActivityFilm,
+    CinemaMatch,
+    CinemaShowing,
+    MessageData,
+    NextUnwatched,
+    SourceRef,
+)
 
 MARKDOWN = "MarkdownV2"
 HTML = "HTML"
@@ -50,6 +59,14 @@ SORT_NAMES_DE = {
     "popularity_month": "Am beliebtesten diesen Monat",
     "popularity_year": "Am beliebtesten dieses Jahr",
 }
+WEEKDAYS = {
+    "en": ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"),
+    "de": ("Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"),
+}
+MONTHS = {
+    "en": ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"),
+    "de": ("Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"),
+}
 HISTOGRAM_CHARS = "　▁▂▃▄▅▆▇█"
 
 # The texts of the messages. Plain text with {placeholders}: `tr` escapes the text around them for
@@ -71,6 +88,14 @@ TEXTS: dict[str, dict[str, str]] = {
         "action.activity": "Activity",
         "action.track_list": "Track list",
         "action.track_dynamic_list": "Track dynamic list",
+        "cinema.intro": "🎟️ A film on {name}'s watchlist is on the cinema program:",
+        "cinema.new": "🆕",
+        "cinema.shows": "{n} showtimes",
+        "cinema.show": "1 showtime",
+        "cinema.also": "also {days}",
+        "today": "today",
+        "tomorrow": "tomorrow",
+        "in_days": "in {n} days",
         "next": "⏭️ Next for {name} on {source}:",
         "done": "🏁 {name} is done with {source}:",
         "done.list": "No more unwatched films found on this list.",
@@ -111,6 +136,14 @@ TEXTS: dict[str, dict[str, str]] = {
         "action.activity": "Aktivität",
         "action.track_list": "Liste beobachten",
         "action.track_dynamic_list": "Dynamische Liste beobachten",
+        "cinema.intro": "🎟️ Ein Film auf der Watchlist von {name} steht im Kinoprogramm:",
+        "cinema.new": "🆕",
+        "cinema.shows": "{n} Vorstellungen",
+        "cinema.show": "1 Vorstellung",
+        "cinema.also": "auch {days}",
+        "today": "heute",
+        "tomorrow": "morgen",
+        "in_days": "in {n} Tagen",
         "next": "⏭️ Als Nächstes für {name} in {source}:",
         "done": "🏁 {name} hat alle Filme gesehen aus {source}:",
         "done.list": "Keine ungesehenen Filme mehr in dieser Liste gefunden.",
@@ -160,6 +193,7 @@ class ChatMessage:
     parse_mode: str
     silent: bool = False
     photo_url: str | None = None
+    no_preview: bool = False  # no link preview under a text message
 
 
 def esc(text: str) -> str:
@@ -176,6 +210,8 @@ def render(data: MessageData, lang: str = DEFAULT_LANGUAGE) -> list[ChatMessage]
         return activity(data, lang)
     if isinstance(data, NextUnwatched):
         return next_unwatched(data, lang)
+    if isinstance(data, CinemaMatch):
+        return cinema_match(data, lang)
     if isinstance(data, ActionFailed):
         return action_failed(data, lang)
     raise ValueError(f"No Telegram presentation for message type {data.TYPE!r}")
@@ -211,6 +247,56 @@ def next_unwatched(m: NextUnwatched, lang: str = DEFAULT_LANGUAGE) -> list[ChatM
     key = "done.list" if m.source.kind == "list" else "done.dynamic"
     caption += f"_{tr(lang, key)}_"
     return [ChatMessage(caption, MARKDOWN)]
+
+
+# --- cinema match ----------------------------------------------------------------------
+
+
+def _day(d, lang: str) -> str:
+    """ "Sun, 6 Dec" (German: "So, 6. Dez")."""
+    dot = "." if lang == "de" else ""
+    return f"{WEEKDAYS[lang][d.weekday()]}, {d.day}{dot} {MONTHS[lang][d.month - 1]}"
+
+
+def _distance(c: CinemaShowing, when, lang: str) -> str:
+    """ "today", "tomorrow" or "in N days": the next showtime counted from when it was found, by
+    the calendar of the cinema."""
+    days = (c.next_show.date() - when.astimezone(c.next_show.tzinfo).date()).days
+    if days < 0:
+        return ""
+    key = "today" if days == 0 else "tomorrow" if days == 1 else "in_days"
+    return " (" + TEXTS[lang][key].replace("{n}", str(days)) + ")"
+
+
+def _showing_lines(c: CinemaShowing, when, lang: str, mark_new: bool) -> str:
+    out = ("🆕 " if mark_new and c.new else "") + "📍 " + link(esc(c.name), c.url)
+    out += esc(f" · {c.city}") + "\n"
+    first = c.next_show
+    out += esc(f"▶ {_day(first, lang)}, {first:%H:%M}{_distance(c, when, lang)}")
+    # Further days within a week of the first one, as weekdays.
+    later = [d for d in c.dates if 0 < (d - first.date()).days < 7]
+    if later:
+        days = ", ".join(WEEKDAYS[lang][d.weekday()] for d in later)
+        out += esc(" · " + TEXTS[lang]["cinema.also"].replace("{days}", days))
+    if c.show_count:
+        key = "cinema.show" if c.show_count == 1 else "cinema.shows"
+        out += esc(" (" + TEXTS[lang][key].replace("{n}", str(c.show_count)) + ")")
+    return out
+
+
+def cinema_match(m: CinemaMatch, lang: str = DEFAULT_LANGUAGE) -> list[ChatMessage]:
+    """The film, like in an activity message, then (silently) the cinemas that show it."""
+    intro = tr(lang, "cinema.intro", name=esc(m.user.display_name))
+    first = ChatMessage(
+        intro + "\n\n" + _film_lines(m.film),
+        MARKDOWN,
+        photo_url=m.film.poster_url,
+        no_preview=True,
+    )
+    # "new" only tells something if some cinemas were announced before.
+    mark_new = any(c.new for c in m.cinemas) and not all(c.new for c in m.cinemas)
+    cinemas = "\n\n".join(_showing_lines(c, m.when, lang, mark_new) for c in m.cinemas)
+    return [first, ChatMessage(cinemas, MARKDOWN, silent=True, no_preview=True)]
 
 
 # --- action failed -------------------------------------------------------------------------

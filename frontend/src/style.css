@@ -415,6 +415,9 @@ button.time-toggle.open::after {
 .log-line { gap: .45rem .7rem; }
 .act-take .log-line { margin: 0; }
 .film-stats, .rating-block { align-items: center; }
+.showings { list-style: none; margin: 0; padding: 0; display: grid; gap: .5rem; text-align: left; }
+.showings li { line-height: 1.45; }
+.new-tag { margin-left: .4rem; color: var(--accent, inherit); }
 .act-data .film-stats, .act-data .chips { justify-content: center; }
 
 .error-details {

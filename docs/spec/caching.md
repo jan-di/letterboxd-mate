@@ -50,6 +50,20 @@ need hot data.
   - Letterboxd member activity: items are kept for **7 days** (they are only needed until every
     action has seen them); a member's activity is fetched at most once per **shared window of 1
     minute**, and only what is newer than the newest item already cached.
+  - Letterboxd watchlist of a member (ids of the films on it): **6 hours**. It is read in full
+    when it is needed and older than that. In between it is kept up to date with the
+    member's own `watchlist` activity: whenever an activity fetch (see below) sees a film that was
+    added to the watchlist, the film is added to the cached watchlist, because we know it
+    happened. Nothing is stored for a member whose watchlist was never read in full. Removals are
+    only noticed by the next full read. The film details that come with it are stored as film
+    details.
+  - Kinoheld program of a cinema (films with their showtimes and the Kinoheld details used for
+    matching): **6 hours**. Programs change a few times a week (mostly when a new week is
+    published); the hourly run only refetches what is older than that.
+  - Match of a Kinoheld film to a Letterboxd film ([matching](kinoheld-api.md#matching-films-to-letterboxd)):
+    a found match is **kept indefinitely** (a film does not become another film; cleanup of unused
+    matches is part of the open question below). A film without a match is searched again after
+    **7 days** (Letterboxd may have added it, or Kinoheld completed its data).
 - **Browsable**: every cache kind is listed in the read-only [admin cache browser](admin.md).
 - **Open question**: further TTL values and cleanup of unused cache entries; to be specified when
   each data kind is first implemented.

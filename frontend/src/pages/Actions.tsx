@@ -516,7 +516,6 @@ function ActionBlock({
             </div>
           )}
 
-          {action.type === "cinema_program" && <p className="muted">{t("actions.notRunning")}</p>}
           {action.last_attempt_at && (
             <p className={action.last_ok ? "muted" : "error"}>
               {t("actions.lastRun")} <RelativeTime iso={action.last_attempt_at} />:{" "}

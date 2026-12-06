@@ -129,6 +129,17 @@ Types so far:
     only if there is a review. Messages stored before `html` existed only have `text`
   - `ranks`: list of `{source, rank}` for the lists with *Show rank* (diary and review only)
 
+- **`cinema_match`** (from the [Cinema program](actions.md#cinema-program) action): a film on
+  a Letterboxd user's watchlist is playing (again, or in more cinemas):
+  - `when`: when it was found; `user`: as above
+  - `film`: as in `activity` (id, name, release year, poster URL, url, directors, statistics)
+  - `cinemas`: one entry per cinema that shows the film, the one with the earliest showtime
+    first: `name`, `city`, `url` (the film's page at Kinoheld), `next_show` (the next showtime,
+    with the cinema's UTC offset), `show_count` (the film's upcoming showtimes in this cinema;
+    absent in older messages), `dates` (the days with showtimes, as dates of the cinema's
+    local time, ascending, at most 14) and `new` (this cinema was not part of the previous
+    announcement of the film for the user)
+
 - **`action_failed`** (from the [status](actions.md#status) of an action): `action_type`; `name`
   (the cinema's or list's name, if the type has one); for a dynamic list `sort` and `limit`
   instead; `error` (the error as the action's status shows it). It is not about a Letterboxd
@@ -243,6 +254,18 @@ the film like an activity message:
   more unwatched films found on this list.` (dynamic list: `No more unwatched films found.`),
   without poster. `<order>` is "by " and the order's name in title case, e.g.
   `by Film Popularity This Week`.
+
+- **`cinema_match`**: **two chat messages**. The first is the film like in an activity message,
+  with the Letterboxd poster as the photo: the intro `🎟️ A film on <name>'s watchlist is on the
+  cinema program:` (neutral: the first showtime can be far away) followed by the film lines (title with year, first director, histogram
+  and average rating, statistics). The second is **silent** and lists the cinemas, one block each:
+  `📍 [<cinema>](<kinoheld url>) <city>` (with `🆕` in front if the cinema is new and not all of
+  them are), then `▶ <next showtime>` as weekday, day, month and time, with `(today)`,
+  `(tomorrow)` or `(in N days)` counted from the message's `when` by the cinema's calendar, then, if the film runs on further days within a week of the first one, ` · also <weekdays>`,
+  and last ` (<N> showtimes)`, the film's upcoming showtimes in this cinema.
+
+Both chat messages of `cinema_match` are sent **without link previews** (the Kinoheld links
+would otherwise unfold into a large preview).
 
 The code in `messaging/telegram_format.py` is the reference for the exact characters.
 

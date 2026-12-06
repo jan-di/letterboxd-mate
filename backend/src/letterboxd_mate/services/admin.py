@@ -13,6 +13,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..models import (
     Action,
     KinoheldCinema,
+    KinoheldFilmMatch,
+    KinoheldProgram,
     LetterboxdActivity,
     LetterboxdActivitySync,
     LetterboxdFilm,
@@ -21,11 +23,15 @@ from ..models import (
     LetterboxdRanking,
     LetterboxdUnwatched,
     LetterboxdUser,
+    LetterboxdWatchlist,
+    LetterboxdWatchlistSync,
     SetLetterboxdUser,
 )
 from .actions import CINEMA_TTL
 from .activity_cache import ACTIVITY_WINDOW
+from .film_matching import NO_MATCH_RETRY
 from .film_stats import STATS_TTL
+from .kinoheld_programs import PROGRAM_TTL
 from .letterboxd_films import FILM_TTL
 from .letterboxd_lists import LIST_TTL
 from .letterboxd_users import PROFILE_TTL
@@ -35,6 +41,7 @@ from .rankings import (
     SHARED_WINDOW,
     UNVERSIONED_RANKING_TTL,
 )
+from .watchlists import WATCHLIST_TTL
 
 
 @dataclass(frozen=True)
@@ -53,6 +60,9 @@ KINDS = [
     CacheKind("letterboxd-activity", "Letterboxd member activity", ACTIVITY_WINDOW),
     CacheKind("letterboxd-rankings", "Letterboxd rankings", FILMS_RANKING_TTL),
     CacheKind("letterboxd-unwatched", "Letterboxd next unwatched", SHARED_WINDOW),
+    CacheKind("letterboxd-watchlists", "Letterboxd watchlists", WATCHLIST_TTL),
+    CacheKind("kinoheld-programs", "Kinoheld programs", PROGRAM_TTL),
+    CacheKind("kinoheld-matches", "Kinoheld film matches", NO_MATCH_RETRY),
 ]
 _MODELS = {
     "letterboxd-users": LetterboxdUser,
@@ -63,6 +73,9 @@ _MODELS = {
     "letterboxd-activity": LetterboxdActivitySync,
     "letterboxd-rankings": LetterboxdRanking,
     "letterboxd-unwatched": LetterboxdUnwatched,
+    "letterboxd-watchlists": LetterboxdWatchlistSync,
+    "kinoheld-programs": KinoheldProgram,
+    "kinoheld-matches": KinoheldFilmMatch,
 }
 
 
@@ -348,4 +361,123 @@ async def list_letterboxd_activity(
             used,
         )
         for s, n, used in rows
+    ]
+
+
+async def list_letterboxd_watchlists(
+    db: AsyncSession, *, q: str, limit: int, offset: int
+) -> tuple[int, list[Entry]]:
+    where = [LetterboxdWatchlistSync.member_id.ilike(_like(q), escape="\\")] if q.strip() else []
+    total = await db.scalar(select(func.count()).select_from(LetterboxdWatchlistSync).where(*where))
+    films = (
+        select(func.count())
+        .where(LetterboxdWatchlist.member_id == LetterboxdWatchlistSync.member_id)
+        .scalar_subquery()
+    )
+    uses = (
+        select(func.count(func.distinct(SetLetterboxdUser.set_id)))
+        .where(SetLetterboxdUser.letterboxd_id == LetterboxdWatchlistSync.member_id)
+        .scalar_subquery()
+    )
+    rows = await db.execute(
+        select(LetterboxdWatchlistSync, films, uses)
+        .where(*where)
+        .order_by(LetterboxdWatchlistSync.member_id)
+        .limit(limit)
+        .offset(offset)
+    )
+    now = datetime.now(UTC)
+    return total or 0, [
+        (s.member_id, f"{n} films", s.fetched_at, now - s.fetched_at >= WATCHLIST_TTL, used)
+        for s, n, used in rows
+    ]
+
+
+async def list_kinoheld_programs(
+    db: AsyncSession, *, q: str, limit: int, offset: int
+) -> tuple[int, list[Entry]]:
+    where = (
+        [
+            or_(
+                KinoheldProgram.cinema_id.ilike(_like(q), escape="\\"),
+                KinoheldCinema.name.ilike(_like(q), escape="\\"),
+            )
+        ]
+        if q.strip()
+        else []
+    )
+    base = select(KinoheldProgram, KinoheldCinema.name).join(
+        KinoheldCinema, KinoheldCinema.id == KinoheldProgram.cinema_id
+    )
+    count_stmt = (
+        select(func.count())
+        .select_from(KinoheldProgram)
+        .join(KinoheldCinema, KinoheldCinema.id == KinoheldProgram.cinema_id)
+        .where(*where)
+    )
+    total = await db.scalar(count_stmt) or 0
+    rows = await db.execute(
+        base.where(*where)
+        .order_by(KinoheldCinema.name, KinoheldProgram.cinema_id)
+        .limit(limit)
+        .offset(offset)
+    )
+    uses = dict(
+        (
+            await db.execute(
+                select(Action.cinema_id, func.count(func.distinct(Action.set_id)))
+                .where(Action.cinema_id.is_not(None))
+                .group_by(Action.cinema_id)
+            )
+        ).all()
+    )
+    now = datetime.now(UTC)
+    out: list[Entry] = []
+    for p, name in rows:
+        films = p.data.get("films", [])
+        shows = sum(len(f.get("shows", [])) for f in films)
+        out.append(
+            (
+                f"{p.cinema_id} {name}",
+                f"{len(films)} films, {shows} showtimes",
+                p.fetched_at,
+                now - p.fetched_at >= PROGRAM_TTL,
+                uses.get(p.cinema_id, 0),
+            )
+        )
+    return total, out
+
+
+async def list_kinoheld_matches(
+    db: AsyncSession, *, q: str, limit: int, offset: int
+) -> tuple[int, list[Entry]]:
+    where = (
+        [
+            or_(
+                KinoheldFilmMatch.movie_id.ilike(_like(q), escape="\\"),
+                KinoheldFilmMatch.film_id.ilike(_like(q), escape="\\"),
+                KinoheldFilmMatch.title.ilike(_like(q), escape="\\"),
+            )
+        ]
+        if q.strip()
+        else []
+    )
+    total = await db.scalar(select(func.count()).select_from(KinoheldFilmMatch).where(*where)) or 0
+    rows = await db.scalars(
+        select(KinoheldFilmMatch)
+        .where(*where)
+        .order_by(KinoheldFilmMatch.title, KinoheldFilmMatch.movie_id)
+        .limit(limit)
+        .offset(offset)
+    )
+    now = datetime.now(UTC)
+    return total, [
+        (
+            f"{m.movie_id} {m.title}",
+            f"Letterboxd {m.film_id} (score {m.score:.2f})" if m.film_id else "no match",
+            m.fetched_at,
+            m.film_id is None and now - m.fetched_at >= NO_MATCH_RETRY,  # matches never go stale
+            None,
+        )
+        for m in rows
     ]

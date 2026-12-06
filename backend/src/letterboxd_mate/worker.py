@@ -20,14 +20,14 @@ from telegram.error import TelegramError
 from . import migrate
 from .config import Settings
 from .db import make_engine, make_sessionmaker, wait_for_db
-from .kinoheld import KinoheldClient
+from .kinoheld import KinoheldClient, KinoheldError
 from .letterboxd import LetterboxdClient, LetterboxdError
 from .messaging import channels
 from .messaging.telegram_handler import QUEUE as TELEGRAM_QUEUE
 from .messaging.telegram_handler import make_bot
 from .messaging.telegram_profile import sync_profile
 from .models import Action, Message, Task
-from .services import activity, activity_cache, tracking
+from .services import activity, activity_cache, cinema_program, tracking
 from .services import channels as channels_svc
 from .services import messages as messages_svc
 from .services import tasks as svc
@@ -111,6 +111,7 @@ ACTION_SCHEDULES = [
     ActionSchedule("track_list", "action.track_list.run", timedelta(hours=1)),
     ActionSchedule("track_dynamic_list", "action.track_dynamic_list.run", timedelta(hours=1)),
     ActionSchedule("activity", "action.activity.run", timedelta(minutes=2)),
+    ActionSchedule("cinema_program", "action.cinema_program.run", timedelta(hours=1)),
 ]
 
 
@@ -133,9 +134,9 @@ async def purge_activity(db: AsyncSession, task: Task, ctx: WorkerContext) -> No
 
 
 def describe_failure(e: Exception) -> str:
-    """What the action shows about a failed run: Letterboxd's messages are safe to show to
-    users, other errors are not (they stay in the task and the log)."""
-    if isinstance(e, LetterboxdError):
+    """What the action shows about a failed run: the messages of Letterboxd's and Kinoheld's
+    errors are safe to show to users, other errors are not (they stay in the task and the log)."""
+    if isinstance(e, LetterboxdError | KinoheldError):
         return str(e) or type(e).__name__
     return "Unexpected error, see the worker log."
 
@@ -178,6 +179,21 @@ async def _run_track(db: AsyncSession, task: Task, ctx: WorkerContext) -> None:
 
 handler("action.track_list.run")(_run_track)
 handler("action.track_dynamic_list.run")(_run_track)
+
+
+async def _run_cinema_program(db: AsyncSession, task: Task, ctx: WorkerContext) -> None:
+    if ctx.letterboxd is None:
+        raise RuntimeError("The Letterboxd integration is not configured.")
+    action_id = uuid.UUID(task.payload["action_id"])
+    try:
+        n = await cinema_program.run(db, ctx.kinoheld, ctx.letterboxd, action_id)
+    except Exception as e:
+        await _record_failure(db, action_id, e)
+        raise
+    log.info("Action %s produced %d messages", action_id, n)
+
+
+handler("action.cinema_program.run")(_run_cinema_program)
 
 
 @handler(messages_svc.DELIVER_TASK)

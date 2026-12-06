@@ -1,12 +1,14 @@
 """The Telegram presentation (docs/spec/channels.md#presentation) must stay exactly the format
 of the earlier bot."""
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, timedelta, timezone
 
 from letterboxd_mate.messaging import telegram_format as fmt
 from letterboxd_mate.messaging.types import (
     Activity,
     ActivityFilm,
+    CinemaMatch,
+    CinemaShowing,
     NextUnwatched,
     PronounRef,
     RankRef,
@@ -248,3 +250,77 @@ def test_action_failed():
     assert en.text == "⚠️ The action *Track list: Top\\_films* failed:\n_Not found\\._"
     (de,) = fmt.render(m, "de")
     assert "Die Aktion" in de.text
+
+
+# --- cinema match ------------------------------------------------------------------------
+
+CET = timezone(timedelta(hours=1))
+
+
+def showing(name, next_show, dates, **kw) -> CinemaShowing:
+    return CinemaShowing(
+        name=name, city="Berlin", url=f"https://kino/{name}", next_show=next_show, dates=dates, **kw
+    )
+
+
+def cinema_match(*cinemas) -> CinemaMatch:
+    return CinemaMatch(
+        when=datetime(2026, 12, 6, 9, 0, tzinfo=UTC), user=USER, film=FILM, cinemas=list(cinemas)
+    )
+
+
+def test_cinema_match_is_the_film_and_then_a_silent_list_of_cinemas():
+    m = cinema_match(
+        showing(
+            "Babylon",
+            datetime(2026, 12, 6, 19, 30, tzinfo=CET),
+            [date(2026, 12, 6), date(2026, 12, 8), date(2026, 12, 20)],
+            show_count=12,
+        )
+    )
+    first, second = fmt.render(m)
+    assert first.photo_url == "https://img/heat.jpg" and not first.silent
+    assert (
+        first.text == "🎟️ A film on Ann\\_B's watchlist is on the cinema program:\n\n" + FILM_LINES
+    )
+    assert second.silent and second.photo_url is None
+    assert second.text == (
+        "📍 [Babylon](https://kino/Babylon) · Berlin\n"
+        # only days within a week of the first one are named
+        "▶ Sun, 6 Dec, 19:30 \\(today\\) · also Tue \\(12 showtimes\\)"
+    )
+
+
+def test_cinema_match_counts_days_in_the_cinemas_calendar_and_marks_new_cinemas():
+    # 00:30 on the 7th in Berlin is still the 6th in UTC: the message was written at 23:45 UTC
+    m = CinemaMatch(
+        when=datetime(2026, 12, 6, 23, 45, tzinfo=UTC),
+        user=USER,
+        film=FILM,
+        cinemas=[
+            showing("A", datetime(2026, 12, 7, 20, 0, tzinfo=CET), [date(2026, 12, 7)], new=True),
+            showing("B", datetime(2026, 12, 9, 20, 0, tzinfo=CET), [date(2026, 12, 9)]),
+        ],
+    )
+    _, cinemas = fmt.render(m, "de")
+    a, b = cinemas.text.split("\n\n")
+    assert a.startswith("🆕 📍") and "Mo, 7\\. Dez, 20:00 \\(heute\\)" in a  # Berlin is on the 7th
+    assert not b.startswith("🆕") and "\\(in 2 Tagen\\)" in b
+
+
+def test_cinema_match_marks_nothing_new_if_all_are():
+    m = cinema_match(
+        showing("A", datetime(2026, 12, 7, 20, 0, tzinfo=CET), [date(2026, 12, 7)], new=True)
+    )
+    assert "🆕" not in fmt.render(m)[1].text
+    assert "morgen" in fmt.render(m, "de")[1].text
+
+
+def test_cinema_messages_have_no_link_preview_and_count_showtimes():
+    m = cinema_match(
+        showing("A", datetime(2026, 12, 7, 20, 0, tzinfo=CET), [date(2026, 12, 7)], show_count=1)
+    )
+    first, second = fmt.render(m)
+    assert first.no_preview and second.no_preview
+    assert "\\(1 showtime\\)" in second.text
+    assert "\\(1 Vorstellung\\)" in fmt.render(m, "de")[1].text

@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..letterboxd import ActivityItem, LetterboxdClient
 from ..models import LetterboxdActivity, LetterboxdActivitySync
+from . import watchlists
 
 ACTIVITY_WINDOW = timedelta(minutes=1)
 ACTIVITY_RETENTION = timedelta(days=7)
@@ -124,6 +125,10 @@ async def sync(
             )
     if rows:
         await db.execute(insert(LetterboxdActivity).values(rows).on_conflict_do_nothing())
+        # We know these happened just now: keep the cached watchlist up to date (caching.md).
+        await watchlists.add(
+            db, member_id, [r["film_id"] for r in rows if r["type"] == "watchlist"]
+        )
     newest = max(
         [i.when_created for i in items] + ([state.newest_at] if state and state.newest_at else []),
         default=None,

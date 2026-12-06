@@ -200,6 +200,22 @@ export interface NextUnwatched {
   rank?: number;
 }
 
+/** The data of a `cinema_match` message (docs/spec/channels.md#message-types). */
+export interface CinemaMatch {
+  when: string;
+  user: LetterboxdUser;
+  film: ActivityMessage["film"];
+  cinemas: {
+    name: string;
+    city: string;
+    url: string; // the film's page at Kinoheld
+    next_show: string; // with the cinema's UTC offset
+    dates: string[]; // days with showtimes (cinema's local dates), ascending
+    show_count?: number; // upcoming showtimes in this cinema; older messages lack it
+    new: boolean;
+  }[];
+}
+
 /** The data of an `action_failed` message (docs/spec/channels.md#message-types). */
 export interface ActionFailed {
   action_type: ActionType;

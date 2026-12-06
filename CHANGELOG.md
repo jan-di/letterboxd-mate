@@ -14,6 +14,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The **cinema program** action now runs (hourly): it reads the program of the cinema from Kinoheld, matches its films
+  to Letterboxd films (title search, scored by year, title, director and runtime; matches are cached for good) and
+  announces films on the watchlist of a Letterboxd user when they start playing, play in another cinema, or come back.
+  The message shows the film like other messages (cover, director, rating) and, per cinema, the next showtime, the days
+  it runs and a link to Kinoheld. Cinemas of a Set that show the same film at the same time are combined into one
+  message. Nothing is announced when a film stops playing. Links lead to the cinema's program filtered to the film, the
+  message says how many showtimes the film has, and Telegram shows no link previews for it.
+- Letterboxd watchlists are cached (6 hours) and kept up to date with the user's own watchlist activity.
+- Admin cache browser: Letterboxd watchlists, Kinoheld programs and Kinoheld film matches.
 - OIDC single sign-on as a second login method, configurable via `MATE_OIDC_*`. Password login and OIDC can be enabled
   independently (`MATE_PASSWORD_LOGIN`); a user can have both. Registration via invite works with either.
 - Profile page to set or change the password and to connect or disconnect SSO accounts.

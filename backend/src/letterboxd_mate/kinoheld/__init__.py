@@ -1,6 +1,6 @@
 from .client import MAX_PAGE, MIN_RADIUS_KM, KinoheldClient
 from .errors import InvalidRequest, KinoheldError, RateLimited, Unavailable
-from .models import Cinema, Location, Place
+from .models import Cinema, Location, Place, Program, ProgramFilm
 
 __all__ = [
     "MAX_PAGE",
@@ -11,6 +11,8 @@ __all__ = [
     "KinoheldError",
     "Location",
     "Place",
+    "Program",
+    "ProgramFilm",
     "RateLimited",
     "Unavailable",
 ]

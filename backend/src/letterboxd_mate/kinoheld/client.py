@@ -10,12 +10,23 @@ import httpx
 from pydantic import BaseModel, ValidationError
 
 from .errors import InvalidRequest, RateLimited, Unavailable
-from .models import Cinema, CinemasResponse, Location, Place, PlacesResponse
+from .models import (
+    Cinema,
+    CinemasResponse,
+    Location,
+    Place,
+    PlacesResponse,
+    Program,
+    ProgramFilm,
+    ProgramResponse,
+)
 
 DEFAULT_URL = "https://next-live.kinoheld.de/graphql"
 MAX_PAGE = 100  # Kinoheld refuses larger pages
 MIN_RADIUS_KM = 15  # Kinoheld refuses smaller proximity distances
 MAX_PAGES = 3  # a proximity search reads at most this many pages (nearest are sorted client-side)
+PROGRAM_PAGE = 50
+MAX_PROGRAM_PAGES = 10
 MIN_INTERVAL = 0.2  # seconds between requests: be gentle with an unofficial API
 
 _CINEMA_FIELDS = """
@@ -37,6 +48,24 @@ query Cinemas($search: String, $proximity: Proximity, $ids: [ID!], $first: Int!,
 _PLACES = """
 query Places($search: String, $first: Int!) {
   cities(search: $search, first: $first) { data { id name latitude longitude } }
+}
+"""
+
+_PROGRAM = """
+query Program($cinemaIds: [ID!], $first: Int!, $page: Int) {
+  programByMovie(cinemaIds: $cinemaIds, excludeExpired: true, first: $first, page: $page) {
+    paginatorInfo { hasMorePages }
+    data {
+      movie {
+        id title titleOriginal productionYear released duration urlSlug
+        directors { name }
+      }
+      showGroups {
+        cinema { urlSlug city { urlSlug } }
+        shows { data { beginning } }
+      }
+    }
+  }
 }
 """
 
@@ -152,3 +181,41 @@ class KinoheldClient:
         """Cities by name or postcode, to get coordinates for a proximity search."""
         variables = {"search": query, "first": limit}
         return (await self._query(PlacesResponse, _PLACES, variables)).cities.data
+
+    # --- program -----------------------------------------------------------------------
+
+    async def get_program(self, cinema_id: str) -> Program:
+        """The films of a cinema with their upcoming showtimes (a film once, with the shows of
+        all its versions merged)."""
+        program = Program(cinema_id=cinema_id)
+        films: dict[str, ProgramFilm] = {}
+        for page in range(1, MAX_PROGRAM_PAGES + 1):
+            variables = {"cinemaIds": [cinema_id], "first": PROGRAM_PAGE, "page": page}
+            res = (await self._query(ProgramResponse, _PROGRAM, variables)).program_by_movie
+            for entry in res.data:
+                m = entry.movie
+                film = films.get(m.id)
+                if film is None:
+                    year = int(m.production_year) if (m.production_year or "").isdigit() else None
+                    film = films[m.id] = ProgramFilm(
+                        id=m.id,
+                        title=m.title,
+                        title_original=m.title_original or None,
+                        year=year,
+                        release_year=m.released.year if m.released else None,
+                        duration=m.duration or None,
+                        slug=m.url_slug,
+                        directors=[d.name for d in m.directors],
+                    )
+                for group in entry.show_groups:
+                    if group.cinema is not None:
+                        program.cinema_slug = program.cinema_slug or group.cinema.url_slug
+                        if group.cinema.city is not None:
+                            program.city_slug = program.city_slug or group.cinema.city.url_slug
+                    film.shows += [s.beginning for s in group.shows.data] if group.shows else []
+            if not res.paginator_info.has_more_pages:
+                break
+        for film in films.values():
+            film.shows = sorted(set(film.shows))
+        program.films = [f for f in films.values() if f.shows]
+        return program

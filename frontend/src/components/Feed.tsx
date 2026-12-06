@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { api, ApiError, type ActionFailed, type ActivityMessage, type FeedMessage, type NextUnwatched } from "../api";
+import { api, ApiError, type ActionFailed, type ActivityMessage, type CinemaMatch, type FeedMessage, type NextUnwatched } from "../api";
 import { useI18n } from "../i18n";
 import { FilmStrip, Frame } from "./FilmStrip";
 import { Eye, Heart, Repeat, ReviewText } from "./icons";
@@ -48,6 +48,71 @@ function NextUnwatchedBody({ data, when }: { data: NextUnwatched; when: string }
           <FilmStats film={film} />
         </div>
       )}
+    </>
+  );
+}
+
+/** Offset of an ISO time as minutes ("+01:00" is 60; "Z" is 0). */
+const offsetMinutes = (iso: string) => {
+  const m = /([+-])(\d\d):(\d\d)$/.exec(iso);
+  return m ? (m[1] === "-" ? -1 : 1) * (Number(m[2]) * 60 + Number(m[3])) : 0;
+};
+const dayNumber = (date: string) => Date.parse(`${date}T00:00:00Z`) / 86_400_000;
+
+/** One `cinema_match` message: the film, and per cinema the next showtime and the weekdays. */
+function CinemaMatchBody({ data, when }: { data: CinemaMatch; when: string }) {
+  const { t, lang } = useI18n();
+  const { film, user, cinemas } = data;
+  const day = (date: string) =>
+    new Intl.DateTimeFormat(lang, { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }).format(
+      new Date(`${date}T12:00:00Z`),
+    );
+  const weekday = (date: string) =>
+    new Intl.DateTimeFormat(lang, { weekday: "short", timeZone: "UTC" }).format(new Date(`${date}T12:00:00Z`));
+  // The next showtime as the cinema's calendar sees it (the offset is the cinema's own).
+  const showtime = (c: CinemaMatch["cinemas"][number]) => {
+    const date = c.next_show.slice(0, 10);
+    const today = new Date(Date.parse(data.when) + offsetMinutes(c.next_show) * 60_000).toISOString().slice(0, 10);
+    const days = dayNumber(date) - dayNumber(today);
+    const away = days < 0 ? "" : days === 0 ? t("feed.today") : days === 1 ? t("feed.tomorrow") : t("feed.inDays", { n: days });
+    const later = c.dates.filter((d) => dayNumber(d) - dayNumber(date) > 0 && dayNumber(d) - dayNumber(date) < 7);
+    return (
+      <>
+        {day(date)}, {c.next_show.slice(11, 16)}
+        {away && <span className="muted"> ({away})</span>}
+        {later.length > 0 && <span className="muted"> · {t("feed.also", { days: later.map(weekday).join(", ") })}</span>}
+        {c.show_count ? <span className="muted"> ({t("feed.showtimes", { n: c.show_count })})</span> : null}
+      </>
+    );
+  };
+  const mixed = cinemas.some((c) => c.new) && !cinemas.every((c) => c.new);
+  return (
+    <>
+      <div className="act-who">
+        <span className="act-sentence">
+          <UserChip user={user} /> <span className="muted">{t("feed.cinemaMatch")}</span>
+        </span>
+        <span className="muted act-time">
+          <RelativeTime iso={when} />
+        </span>
+      </div>
+      <FilmBlock film={film} />
+      <div className="act-data">
+        <FilmStats film={film} />
+        <ul className="showings">
+          {cinemas.map((c, i) => (
+            <li key={i}>
+              <a href={c.url} target="_blank" rel="noreferrer">
+                {c.name}
+              </a>
+              <span className="muted"> · {c.city}</span>
+              {mixed && c.new && <span className="chip new-tag">{t("feed.new")}</span>}
+              <br />
+              <span>▶ {showtime(c)}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
     </>
   );
 }
@@ -243,6 +308,13 @@ function MessageFrame({ message, n }: { message: FeedMessage; n: number }) {
     return (
       <Frame n={n} kind={t(`feed.kind.activity.${data.kind}`)}>
         <ActivityBody data={data} />
+      </Frame>
+    );
+  }
+  if (message.type === "cinema_match") {
+    return (
+      <Frame n={n} kind={t("feed.kind.cinema_match")}>
+        <CinemaMatchBody data={message.payload as CinemaMatch} when={message.created_at} />
       </Frame>
     );
   }

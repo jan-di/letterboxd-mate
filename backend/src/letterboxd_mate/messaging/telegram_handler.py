@@ -8,7 +8,7 @@ from typing import Any
 from pydantic import SecretStr
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from telegram import Bot
+from telegram import Bot, LinkPreviewOptions
 from telegram.error import BadRequest, RetryAfter, TelegramError
 from telegram.request import HTTPXRequest
 
@@ -72,7 +72,8 @@ async def _send_once(bot: Bot, chat_id: str, m: fmt.ChatMessage) -> None:
         except BadRequest as e:
             # Telegram could not load the picture (or the caption is too long): send the text.
             log.warning("Photo not accepted by Telegram, sending text instead: %s", e.message)
-    await bot.send_message(text=m.text, **common)
+    extra = {"link_preview_options": LinkPreviewOptions(is_disabled=True)} if m.no_preview else {}
+    await bot.send_message(text=m.text, **common, **extra)
 
 
 def _bot(ctx: Any) -> Bot:

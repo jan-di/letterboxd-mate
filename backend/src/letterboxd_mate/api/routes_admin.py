@@ -218,6 +218,41 @@ async def cached_letterboxd_unwatched(
     )
 
 
+@router.get("/cache/letterboxd-watchlists", response_model=CachedEntriesOut)
+async def cached_letterboxd_watchlists(
+    admin: AdminUser,
+    db: DB,
+    q: str = Query("", max_length=100),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+):
+    return await _generic(
+        "letterboxd-watchlists", service.list_letterboxd_watchlists, db, q, limit, offset
+    )
+
+
+@router.get("/cache/kinoheld-programs", response_model=CachedEntriesOut)
+async def cached_kinoheld_programs(
+    admin: AdminUser,
+    db: DB,
+    q: str = Query("", max_length=100),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+):
+    return await _generic("kinoheld-programs", service.list_kinoheld_programs, db, q, limit, offset)
+
+
+@router.get("/cache/kinoheld-matches", response_model=CachedEntriesOut)
+async def cached_kinoheld_matches(
+    admin: AdminUser,
+    db: DB,
+    q: str = Query("", max_length=100),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+):
+    return await _generic("kinoheld-matches", service.list_kinoheld_matches, db, q, limit, offset)
+
+
 @router.get("/tasks/summary", response_model=TaskSummaryOut)
 async def task_summary(admin: AdminUser, db: DB):
     beat, alive = await task_service.worker_state(db)

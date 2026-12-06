@@ -243,6 +243,21 @@ class LetterboxdClient:
             params |= {"member": unwatched_by, "memberRelationship": "NotWatched"}
         return await self._films("/films", params, limit, lambda i: i)
 
+    async def search_films(self, query: str, limit: int = 10) -> list[FilmSummary]:
+        """Films matching a title (also alternative, e.g. translated, titles), best first."""
+        resp = await self._get(
+            "/search", {"input": query, "include": "FilmSearchItem", "perPage": limit}
+        )
+        items: list[SearchItem] = self._parse(SearchResponse, resp.json()).items
+        return [
+            self._parse(FilmSummary, i.film) for i in items if i.type == "FilmSearchItem" and i.film
+        ]
+
+    async def watchlist(self, member_id: str) -> list[FilmSummary]:
+        """All films on the member's watchlist. Raises NotFound if it cannot be read."""
+        params = {"member": member_id, "memberRelationship": "InWatchlist"}
+        return await self._films("/films", params, None, lambda i: i)
+
     async def film_statistics(self, film_id: str) -> FilmStatistics:
         resp = await self._get(f"/film/{film_id}/statistics")
         return self._parse(FilmStatistics, resp.json())

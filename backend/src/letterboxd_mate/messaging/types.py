@@ -5,7 +5,7 @@ links, image URLs) and no language or formatting. Changing a payload incompatibl
 `VERSION`; stored messages keep the version they were written with.
 """
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import ClassVar, Literal
 
 from pydantic import BaseModel
@@ -102,6 +102,30 @@ class Activity(MessageData):
     ranks: list[RankRef] = []
 
 
+class CinemaShowing(BaseModel):
+    """A cinema that shows a film: when the next showtime is, on which days it runs."""
+
+    name: str
+    city: str
+    url: str  # the film's page at Kinoheld
+    next_show: datetime  # with the cinema's UTC offset
+    dates: list[date] = []  # days with showtimes, in the cinema's local time, ascending
+    show_count: int | None = None  # upcoming showtimes of the film in this cinema (None: unknown)
+    new: bool = False  # not part of the previous announcement of this film for the user
+
+
+class CinemaMatch(MessageData):
+    """A film on a Letterboxd user's watchlist plays in a cinema (docs/spec/channels.md)."""
+
+    TYPE: ClassVar[str] = "cinema_match"
+    VERSION: ClassVar[int] = 1
+
+    when: datetime
+    user: UserRef
+    film: ActivityFilm
+    cinemas: list[CinemaShowing]
+
+
 class ActionFailed(MessageData):
     """An action's run failed after one that worked (or the first run failed)."""
 
@@ -115,4 +139,6 @@ class ActionFailed(MessageData):
     error: str
 
 
-TYPES: dict[str, type[MessageData]] = {m.TYPE: m for m in (NextUnwatched, Activity, ActionFailed)}
+TYPES: dict[str, type[MessageData]] = {
+    m.TYPE: m for m in (NextUnwatched, Activity, CinemaMatch, ActionFailed)
+}

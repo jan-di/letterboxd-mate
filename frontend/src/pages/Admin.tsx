@@ -416,6 +416,9 @@ const GENERIC_KINDS = [
   "letterboxd-activity",
   "letterboxd-rankings",
   "letterboxd-unwatched",
+  "letterboxd-watchlists",
+  "kinoheld-programs",
+  "kinoheld-matches",
 ];
 
 const KINDS = [
@@ -427,6 +430,9 @@ const KINDS = [
   "letterboxd-activity",
   "letterboxd-rankings",
   "letterboxd-unwatched",
+  "letterboxd-watchlists",
+  "kinoheld-programs",
+  "kinoheld-matches",
 ] as const;
 
 /** One cache kind, chosen in the admin menu (`/admin/cache/:kind`). */

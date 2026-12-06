@@ -288,3 +288,52 @@ async def test_film_statistics():
     stats = await client.film_statistics("f")
     assert (stats.rating, stats.counts.watches, stats.counts.reviews) == (3.9, 1200, 40)
     assert [b.count for b in stats.histogram] == [3, 9]
+
+
+async def test_search_films_reads_titles_directors_and_alternative_names():
+    film = {
+        "id": "f1",
+        "name": "The Godfather",
+        "originalName": None,
+        "alternativeNames": ["Der Pate"],
+        "releaseYear": 1972,
+        "runTime": 175,
+        "directors": [{"name": "Francis Ford Coppola", "id": "x"}],
+    }
+    body = {
+        "items": [
+            {"type": "FilmSearchItem", "score": 9, "film": film},
+            {"type": "MemberSearchItem", "score": 1, "member": MEMBER},
+        ]
+    }
+
+    def handler(r: httpx.Request) -> httpx.Response:
+        assert r.url.path.endswith("/search")
+        assert r.url.params["input"] == "Der Pate" and r.url.params["include"] == "FilmSearchItem"
+        return httpx.Response(200, json=body)
+
+    client, _ = make_client(handler)
+    [f] = await client.search_films("Der Pate")
+    assert (f.id, f.release_year, f.run_time, f.alternative_names) == (
+        "f1",
+        1972,
+        175,
+        ["Der Pate"],
+    )
+    assert f.directors[0].name == "Francis Ford Coppola"
+
+
+async def test_watchlist_reads_all_pages():
+    pages = {
+        None: {"next": "c2", "items": [{"id": "a", "name": "A"}]},
+        "c2": {"items": [{"id": "b", "name": "B"}]},
+    }
+
+    def handler(r: httpx.Request) -> httpx.Response:
+        assert r.url.path.endswith("/films")
+        assert r.url.params["member"] == "m1"
+        assert r.url.params["memberRelationship"] == "InWatchlist"
+        return httpx.Response(200, json=pages[r.url.params.get("cursor")])
+
+    client, _ = make_client(handler)
+    assert [f.id for f in await client.watchlist("m1")] == ["a", "b"]

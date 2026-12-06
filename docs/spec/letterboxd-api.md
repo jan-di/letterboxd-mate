@@ -121,6 +121,17 @@ Needed by the [Activity](actions.md#activity) action.
   line breaks become line breaks, tags removed, entities decoded) and as safe markup (only
   formatting tags and http(s) links kept, see [channels.md](channels.md#message-types)).
 
+## Film search and watchlists
+
+Needed by the [Cinema program](actions.md#cinema-program) action.
+
+- `GET /search?input=...&include=FilmSearchItem` searches films; each result carries `{score, film}`
+  where `film` is a film summary. Besides the fields above the client keeps `originalName`,
+  `alternativeNames` (other, also translated titles; this is what finds a film by its German
+  name) and `runTime` (minutes). Results carry `directors` as well.
+- `GET /films?member=<id>&memberRelationship=InWatchlist` returns the films on a member's watchlist
+  (same pagination and film summaries as the unwatched films above; up to 50 pages of 100).
+
 ## Open questions
 
 To be answered before the corresponding features are implemented:

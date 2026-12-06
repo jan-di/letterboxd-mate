@@ -72,6 +72,10 @@ class FilmSummary(BaseModel):
     release_year: int | None = Field(default=None, alias="releaseYear")
     poster: Image | None = None
     directors: list[Director] = []
+    # Used to match films by title (docs/spec/kinoheld-api.md#matching-films-to-letterboxd).
+    original_name: str | None = Field(default=None, alias="originalName")
+    alternative_names: list[str] = Field(default=[], alias="alternativeNames")
+    run_time: int | None = Field(default=None, alias="runTime")
 
     @property
     def poster_url(self) -> str | None:
@@ -95,7 +99,7 @@ class Page[T](BaseModel):
 
 
 class SearchItem(BaseModel):
-    """One search result; only the member and list items are read."""
+    """One search result; only the member, list and film items are read."""
 
     model_config = ConfigDict(extra="ignore")
 
@@ -103,6 +107,7 @@ class SearchItem(BaseModel):
     score: float = 0
     member: MemberSummary | None = None
     list: ListSummary | None = None
+    film: dict | None = None  # parsed by whoever searches films
 
 
 class SearchResponse(BaseModel):
