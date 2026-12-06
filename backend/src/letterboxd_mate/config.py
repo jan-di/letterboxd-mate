@@ -29,6 +29,12 @@ class Settings(BaseSettings):
     oidc_client_secret: SecretStr | None = None
     oidc_name: str = "OIDC"  # label of the login button
     oidc_scopes: str = "openid profile email"
+    # Open registration: an unknown identity logging in creates an account (no invite needed).
+    oidc_registration: bool = False
+    # Admin mapping: users whose ID token has `oidc_admin_value` in the claim `oidc_admin_claim`
+    # (a string or a list, e.g. groups/roles/entitlements) are admins. Unset: no mapping.
+    oidc_admin_claim: str | None = None
+    oidc_admin_value: str | None = None
 
     # Apply pending DB migrations on startup, so code and schema always match.
     auto_migrate: bool = True
@@ -81,12 +87,19 @@ class Settings(BaseSettings):
         # `MATE_OIDC_NAME=` in an .env file means: keep the default.
         return (v or "").strip() or cls.model_fields[info.field_name].default
 
+    @field_validator("oidc_admin_claim", "oidc_admin_value")
+    @classmethod
+    def _blank_is_unset(cls, v: str | None) -> str | None:
+        return (v or "").strip() or None
+
     @model_validator(mode="after")
     def _check_login_methods(self) -> Settings:
         if not (self.password_login or self.oidc_enabled):
             raise ValueError(
                 "Enable at least one login method (MATE_PASSWORD_LOGIN, MATE_OIDC_ENABLED)"
             )
+        if bool(self.oidc_admin_claim) != bool(self.oidc_admin_value):
+            raise ValueError("MATE_OIDC_ADMIN_CLAIM and MATE_OIDC_ADMIN_VALUE must be set together")
         if self.oidc_enabled and not (
             self.oidc_issuer and self.oidc_client_id and self.oidc_client_secret
         ):

@@ -1,6 +1,7 @@
 """OIDC login, registration and connections against a fake provider (docs/spec/auth.md)."""
 
 import time
+from datetime import timedelta
 from urllib.parse import parse_qs, urlparse
 
 import httpx
@@ -350,3 +351,55 @@ async def _oidc_disabled_checks(client_plain):
     assert (
         await client_plain.post("/api/auth/oidc/start", json={"purpose": "login"})
     ).status_code == 404
+
+
+def configure(app, **update):
+    app.state.settings = app.state.settings.model_copy(update=update)
+
+
+async def test_open_registration_creates_normal_user_on_login(client, db, idp, app):
+    configure(app, oidc_registration=True)
+    r = await roundtrip(client, idp, "login")
+    assert location(r) == "/"
+    me = (await client.get("/api/auth/me")).json()
+    assert (me["username"], me["is_admin"]) == ("anna.b", False)
+    # The identity is now bound: a second login finds the same user.
+    await client.post("/api/auth/logout")
+    await roundtrip(client, idp, "login")
+    assert len((await db.scalars(select(User))).all()) == 1
+
+
+async def test_admin_mapping_grants_and_revokes(client, db, idp, app):
+    configure(
+        app, oidc_registration=True, oidc_admin_claim="groups", oidc_admin_value="mate-admins"
+    )
+    idp.claims["groups"] = ["staff", "mate-admins"]
+    await roundtrip(client, idp, "login")
+    assert (await client.get("/api/auth/me")).json()["is_admin"] is True
+
+    await client.post("/api/auth/logout")
+    idp.claims["groups"] = ["staff"]
+    await roundtrip(client, idp, "login")
+    assert (await client.get("/api/auth/me")).json()["is_admin"] is False
+
+
+async def test_admin_mapping_accepts_string_claim(client, db, idp, app):
+    configure(app, oidc_registration=True, oidc_admin_claim="role", oidc_admin_value="admin")
+    idp.claims["role"] = "admin"
+    await roundtrip(client, idp, "login")
+    assert (await client.get("/api/auth/me")).json()["is_admin"] is True
+
+
+async def test_admin_invite_is_not_revoked_by_mapping_at_registration(client, db, idp, app):
+    configure(app, oidc_admin_claim="groups", oidc_admin_value="mate-admins")
+    token = await auth.create_invite(db, timedelta(hours=1), is_admin=True)
+    await db.commit()
+    await roundtrip(client, idp, "register", invite_token=token)
+    assert (await client.get("/api/auth/me")).json()["is_admin"] is True
+
+
+def test_admin_mapping_needs_claim_and_value():
+    with pytest.raises(ValidationError):
+        Settings(
+            _env_file=None, database_url=TEST_DB_URL, password_login=True, oidc_admin_claim="groups"
+        )

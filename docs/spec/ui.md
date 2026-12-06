@@ -169,7 +169,7 @@ save button.
 - Content: see [admin.md](admin.md).
 - **Navigation is a menu, not part of the header** (the header is too narrow for it): a sidebar on
   wide screens (from 860 px), on narrow screens a button showing the current section that unfolds
-  the same list. The active entry is highlighted. Entries, in this order: **Tasks** (group "Tasks": the task queue; `/admin/tasks`), then the **cache kinds** (grouped under
+  the same list. The active entry is highlighted. Entries, in this order: **Tasks** (group "Tasks": the task queue; `/admin/tasks`), **Users** (group "Users": user list and invite creation; `/admin/users`), then the **cache kinds** (grouped under
   "Cache"; routes `/admin/cache/<kind>`). Every entry sits under a group heading. `/admin` redirects to Tasks.
   New admin sections are added as menu entries.
 - Choosing between the entries of a page (cache kinds, ...) is done by the menu, never by

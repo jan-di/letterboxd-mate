@@ -346,12 +346,18 @@ async def oidc_callback(
             if await auth.get_user_by_identity(db, issuer, subject) is not None:
                 return _back("/login", settings, "oidc_identity_taken")
             user = await auth.redeem_invite_oidc(db, flow.invite_id, issuer, subject, claims)
+            auth.apply_oidc_admin(user, settings, claims, grant_only=True)
         else:
             user = await auth.get_user_by_identity(db, issuer, subject)
             if user is None:
-                return _back("/login", settings, "oidc_unknown_account")
-            if not user.is_active:
+                if not settings.oidc_registration:
+                    return _back("/login", settings, "oidc_unknown_account")
+                user = await auth.register_oidc(db, issuer, subject, claims)
+                auth.apply_oidc_admin(user, settings, claims, grant_only=True)
+            elif not user.is_active:
                 return _back("/login", settings, "oidc_failed")
+            else:
+                auth.apply_oidc_admin(user, settings, claims, grant_only=False)
     except auth.IdentityTaken:
         return _back(fail_to, settings, "oidc_identity_taken")
     except auth.InvalidInvite:

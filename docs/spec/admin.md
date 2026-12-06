@@ -10,6 +10,16 @@ it grants **no** access to any Set and its configuration.
 - The SPA shows the entry point (`/admin`) only to admins; hiding it is a convenience, the API check is
   what counts.
 
+## Users and invites
+
+Admins see a basic, read-only **list of all app users**: username, role (admin or user), status
+(active or inactive) and creation date. Nothing else about a user (no Sets, no login methods).
+
+Admins can **create an invite** (see [auth.md](auth.md#invites)) with the same options as
+`mate invite create`: an optional note, an optional validity in hours (default `MATE_INVITE_TTL_HOURS`)
+and whether the registered user becomes an **admin** (default: a normal user). The link is shown once,
+right after creation; listing or revoking invites stays with the CLI.
+
 ## Cache browser (read-only)
 
 Admins can browse everything in the [cache](caching.md).

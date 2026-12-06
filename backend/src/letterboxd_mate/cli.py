@@ -130,13 +130,19 @@ def invite_create(
         str | None, typer.Option(help="Who is this for? (shown in `invite list`)")
     ] = None,
     hours: Annotated[int | None, typer.Option(help="Validity; default from settings.")] = None,
+    admin: Annotated[
+        bool, typer.Option("--admin", help="The registered user becomes an admin.")
+    ] = False,
 ) -> None:
-    """Create a one-time registration link."""
+    """Create a one-time registration link (for a normal user unless --admin)."""
     settings = get_settings()
     ttl = timedelta(hours=hours or settings.invite_ttl_hours)
-    token = _run(lambda db: auth.create_invite(db, ttl, note))
+    token = _run(lambda db: auth.create_invite(db, ttl, note, is_admin=admin))
     typer.echo(f"{settings.public_url.rstrip('/')}/register?token={token}")
-    typer.echo(f"(valid for {int(ttl.total_seconds() // 3600)}h, single use)", err=True)
+    typer.echo(
+        f"(valid for {int(ttl.total_seconds() // 3600)}h, single use{', admin' if admin else ''})",
+        err=True,
+    )
 
 
 @invite_app.command("list")
@@ -148,7 +154,10 @@ def invite_list() -> None:
     now = datetime.now(UTC)
     for i in invites:
         state = "used" if i.used_at else "expired" if i.expires_at < now else "open"
-        typer.echo(f"{i.id}  {state:8} expires {i.expires_at:%Y-%m-%d %H:%M}  {i.note or ''}")
+        role = "admin" if i.is_admin else "user"
+        typer.echo(
+            f"{i.id}  {state:8} {role:5} expires {i.expires_at:%Y-%m-%d %H:%M}  {i.note or ''}"
+        )
 
 
 async def _fetch_invites(db):

@@ -242,10 +242,14 @@ async def delete_session(db: AsyncSession, token: str) -> None:
 # --- invites ---------------------------------------------------------------------------
 
 
-async def create_invite(db: AsyncSession, ttl: timedelta, note: str | None = None) -> str:
-    """Returns the raw token for the invite link."""
+async def create_invite(
+    db: AsyncSession, ttl: timedelta, note: str | None = None, *, is_admin: bool = False
+) -> str:
+    """Returns the raw token for the invite link. Redeeming it makes the user an admin if asked."""
     token = new_token()
-    db.add(Invite(token_hash=hash_token(token), note=note, expires_at=_now() + ttl))
+    db.add(
+        Invite(token_hash=hash_token(token), note=note, is_admin=is_admin, expires_at=_now() + ttl)
+    )
     await db.flush()
     return token
 
@@ -263,9 +267,9 @@ async def get_valid_invite(db: AsyncSession, token: str) -> Invite | None:
 async def redeem_invite(db: AsyncSession, token: str, username: str, password: str) -> User:
     name = normalize_username(username)
     check_password(password)
-    claimed = await _claim_invite(db, Invite.token_hash == hash_token(token))
+    claimed, is_admin = await _claim_invite(db, Invite.token_hash == hash_token(token))
     # If the username is taken, create_user rolls back, which also releases the invite claim.
-    user = await create_user(db, name, password)
+    user = await create_user(db, name, password, is_admin=is_admin)
     await db.execute(update(Invite).where(Invite.id == claimed).values(used_by=user.id))
     return user
 
@@ -274,24 +278,59 @@ async def redeem_invite_oidc(
     db: AsyncSession, invite_id: uuid.UUID, issuer: str, subject: str, claims: dict
 ) -> User:
     """Register through OIDC: creates a user without password, bound to the identity."""
-    claimed = await _claim_invite(db, Invite.id == invite_id)
-    user = await create_user(db, await suggest_username(db, claims), None)
+    claimed, is_admin = await _claim_invite(db, Invite.id == invite_id)
+    user = await create_user(db, await suggest_username(db, claims), None, is_admin=is_admin)
     await add_identity(db, user, issuer, subject)  # on failure this rolls back the claim, too
     await db.execute(update(Invite).where(Invite.id == claimed).values(used_by=user.id))
     return user
 
 
-async def _claim_invite(db: AsyncSession, match) -> uuid.UUID:
+async def register_oidc(
+    db: AsyncSession, issuer: str, subject: str, claims: dict, *, is_admin: bool = False
+) -> User:
+    """Open registration (MATE_OIDC_REGISTRATION): a new user without password for an identity."""
+    user = await create_user(db, await suggest_username(db, claims), None, is_admin=is_admin)
+    await add_identity(db, user, issuer, subject)
+    return user
+
+
+def oidc_admin_match(settings: Settings, claims: dict) -> bool | None:
+    """Does the ID token grant admin? None: no mapping configured.
+
+    The configured claim may be a string or a list of strings (groups, roles, entitlements).
+    """
+    if not (settings.oidc_admin_claim and settings.oidc_admin_value):
+        return None
+    value = claims.get(settings.oidc_admin_claim)
+    values = value if isinstance(value, list) else [value]
+    return settings.oidc_admin_value in values
+
+
+def apply_oidc_admin(user: User, settings: Settings, claims: dict, *, grant_only: bool) -> None:
+    """Sync the admin flag from the provider. Revokes only at login (`grant_only=False`)."""
+    match = oidc_admin_match(settings, claims)
+    if match is None or (not match and grant_only):
+        return
+    user.is_admin = match
+
+
+async def _claim_invite(db: AsyncSession, match) -> tuple[uuid.UUID, bool]:
     # Claim the invite atomically so two concurrent redemptions can't both succeed.
-    claimed = await db.scalar(
-        update(Invite)
-        .where(match, Invite.used_at.is_(None), Invite.expires_at > _now())
-        .values(used_at=func.now())
-        .returning(Invite.id)
-    )
+    claimed = (
+        await db.execute(
+            update(Invite)
+            .where(match, Invite.used_at.is_(None), Invite.expires_at > _now())
+            .values(used_at=func.now())
+            .returning(Invite.id, Invite.is_admin)
+        )
+    ).first()
     if claimed is None:
         raise InvalidInvite("This invite is invalid, expired or already used.")
-    return claimed
+    return claimed.id, claimed.is_admin
+
+
+async def list_users(db: AsyncSession) -> list[User]:
+    return list((await db.scalars(select(User).order_by(User.created_at))).all())
 
 
 async def list_invites(db: AsyncSession) -> list[Invite]:

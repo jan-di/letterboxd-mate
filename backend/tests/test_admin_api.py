@@ -284,3 +284,40 @@ async def test_browse_activity_caches(app, db):
     act = (await admin.get("/api/admin/cache/letterboxd-activity?q=a1")).json()
     assert act["items"][0]["key"] == "A1"
     assert act["items"][0]["summary"].startswith("1 items, newest ")
+
+
+async def test_admin_lists_users(app, client, db):
+    admin = await admin_login(app, db)
+    r = await admin.get("/api/admin/users")
+    assert r.status_code == 200
+    assert [(u["username"], u["is_admin"]) for u in r.json()] == [("root", True)]
+    assert "password_hash" not in r.json()[0]
+
+    assert (await client.get("/api/admin/users")).status_code == 401
+
+
+async def test_admin_creates_invites_for_users_or_admins(app, client, db):
+    admin = await admin_login(app, db)
+    headers = {"X-Mate-CSRF": "1"}
+
+    for want_admin in (False, True):
+        body = {"note": "x", "is_admin": want_admin} if want_admin else {"note": "x"}
+        r = await admin.post("/api/admin/invites", json=body, headers=headers)
+        assert r.status_code == 201
+        assert r.json()["is_admin"] is want_admin
+        token = r.json()["url"].split("token=")[1]
+        reg = await client.post(
+            "/api/auth/register",
+            json={"token": token, "username": f"new{int(want_admin)}", "password": PW},
+        )
+        assert reg.status_code == 201
+        assert (await client.get("/api/auth/me")).json()["is_admin"] is want_admin
+        await client.post("/api/auth/logout", headers=headers)
+
+
+async def test_creating_invites_requires_admin(app, client, db):
+    await auth.create_user(db, "plain", PW)
+    await db.commit()
+    user = await login(app, db, "plain")
+    r = await user.post("/api/admin/invites", json={}, headers={"X-Mate-CSRF": "1"})
+    assert r.status_code == 403

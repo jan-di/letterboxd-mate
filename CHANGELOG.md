@@ -19,6 +19,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Optional open registration through single sign-on: `MATE_OIDC_REGISTRATION=true` lets unknown OIDC users register
+  without an invite (default off, invite-only as before).
+- Admin mapping for single sign-on: `MATE_OIDC_ADMIN_CLAIM` / `MATE_OIDC_ADMIN_VALUE` make users admins when that ID
+  token claim (groups, roles, entitlements; string or list) contains the value. Synced at each SSO login.
+- Invites can make the registered user an admin: `mate invite create --admin` (invites create normal users by default;
+  `mate invite list` shows the role).
+- The admin area has a **Users** page with a basic user list and a form to create invites (note, validity, admin or
+  normal user).
 - `GET /metrics` serves Prometheus/OpenMetrics metrics (API requests, database, worker heartbeat and backlog, tasks,
   inventory), protected by a bearer token. Enabled by setting `MATE_METRICS_TOKEN`.
 - The compose file defines Docker health checks for both the app (`/api/health`) and the worker

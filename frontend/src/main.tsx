@@ -20,6 +20,7 @@ import { AdminLayout, AppLayout } from "./components/Layout";
 import { I18nProvider, useI18n } from "./i18n";
 import Admin from "./pages/Admin";
 import AdminTasks from "./pages/AdminTasks";
+import AdminUsers from "./pages/AdminUsers";
 import Home from "./pages/Home";
 import Login from "./pages/Login";
 import Profile from "./pages/Profile";
@@ -114,6 +115,7 @@ const router = createBrowserRouter(
         <Route index element={<Navigate to="tasks" replace />} />
         <Route path="cache/:kind" element={<Admin />} />
         <Route path="tasks" element={<AdminTasks />} />
+        <Route path="users" element={<AdminUsers />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Route>,

@@ -1,14 +1,16 @@
 """Admin area, read-only (docs/spec/admin.md)."""
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, HTTPException, Query, status
 
 from ..services import admin as service
+from ..services import auth as auth_service
 from ..services import tasks as task_service
-from .deps import DB, AdminUser
+from .deps import DB, AdminUser, SettingsDep
 from .schemas import (
     ERRORS,
+    AdminUserOut,
     CachedEntriesOut,
     CachedEntryOut,
     CachedKinoheldCinemaOut,
@@ -19,6 +21,8 @@ from .schemas import (
     CachedLetterboxdUsersOut,
     CacheKindOut,
     ErrorOut,
+    InviteCreatedOut,
+    InviteCreateIn,
     TasksOut,
     TaskStatus,
     TaskSummaryOut,
@@ -297,3 +301,20 @@ async def tasks(
         db, status=status, queue=queue, type=type, limit=limit, offset=offset
     )
     return TasksOut(total=total, items=rows)
+
+
+@router.get("/users", response_model=list[AdminUserOut])
+async def users(admin: AdminUser, db: DB):
+    return await auth_service.list_users(db)
+
+
+@router.post("/invites", response_model=InviteCreatedOut, status_code=status.HTTP_201_CREATED)
+async def create_invite(body: InviteCreateIn, admin: AdminUser, db: DB, settings: SettingsDep):
+    ttl = timedelta(hours=body.hours or settings.invite_ttl_hours)
+    token = await auth_service.create_invite(db, ttl, body.note, is_admin=body.is_admin)
+    await db.commit()
+    return InviteCreatedOut(
+        url=f"{settings.public_url.rstrip('/')}/register?token={token}",
+        expires_at=datetime.now(UTC) + ttl,
+        is_admin=body.is_admin,
+    )

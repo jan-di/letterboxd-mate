@@ -128,6 +128,20 @@ export interface CinemaSearch {
 
 export type TaskStatus = "pending" | "running" | "done" | "failed";
 
+export interface AdminUser {
+  id: string;
+  username: string;
+  is_admin: boolean;
+  is_active: boolean;
+  created_at: string;
+}
+
+export interface InviteCreated {
+  url: string;
+  expires_at: string;
+  is_admin: boolean;
+}
+
 export interface AdminTask {
   id: string;
   queue: string;
@@ -451,6 +465,9 @@ export const api = {
       "GET",
       `/api/sets/${setId}/messages?limit=${limit}${before ? `&before=${encodeURIComponent(before)}` : ""}`,
     ),
+  adminUsers: () => request<AdminUser[]>("GET", "/api/admin/users"),
+  adminCreateInvite: (b: { note: string | null; hours: number | null; is_admin: boolean }) =>
+    request<InviteCreated>("POST", "/api/admin/invites", b),
   adminTaskSummary: () => request<TaskSummary>("GET", "/api/admin/tasks/summary"),
   adminTasks: (f: { status: string; queue: string; type: string }, limit: number, offset: number) => {
     const params = new URLSearchParams({ type: f.type, limit: String(limit), offset: String(offset) });

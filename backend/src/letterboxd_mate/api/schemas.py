@@ -321,6 +321,29 @@ class CachedEntriesOut(Response):
     items: list[CachedEntryOut]
 
 
+# --- admin: users and invites -----------------------------------------------------------
+
+
+class AdminUserOut(Response):
+    id: uuid.UUID
+    username: str
+    is_admin: bool
+    is_active: bool
+    created_at: datetime
+
+
+class InviteCreateIn(Request):
+    note: str | None = Field(default=None, max_length=200)
+    hours: int | None = Field(default=None, ge=1, le=24 * 365)
+    is_admin: bool = False
+
+
+class InviteCreatedOut(Response):
+    url: str
+    expires_at: datetime
+    is_admin: bool
+
+
 # --- admin: tasks ------------------------------------------------------------------------
 
 TaskStatus = Literal["pending", "running", "done", "failed"]

@@ -68,7 +68,8 @@ database on each scrape, the state of the whole system including the worker, whi
 `mate invite create` prints a one-time link (`<MATE_PUBLIC_URL>/register?token=…`). The invitee
 chooses their own username and password there, or registers with single sign-on (OIDC), depending on the
 enabled login methods. Links expire (default 72h) and work once. Users can add a password or further SSO
-connections later on their profile page.
+connections later on their profile page. Invites create normal users; add `--admin` (or tick the option on the Users
+page of the admin area, which can also create invites) to invite an admin.
 
 ### Single sign-on (OIDC)
 
@@ -77,7 +78,7 @@ both. Register `<MATE_PUBLIC_URL>/api/auth/oidc/callback` as redirect URI at you
 never created or linked by login alone: it needs an invite, or the user connects it on their profile page.
 For local development `docker compose up -d oidc-mock` starts a mock provider (personas in
 `docker/oidc-mock/users.yaml`); enable it with the commented OIDC lines of `backend/.env.example`.
-To bootstrap an SSO-only admin: `mate invite create`, register through the link, then `mate user set-admin NAME`.
+To bootstrap an SSO-only admin: `mate invite create --admin` and register through the link.
 
 ## Configuration
 
@@ -91,7 +92,9 @@ All via `MATE_*` environment variables (a `backend/.env` file is read in develop
 | `MATE_OIDC_ENABLED` | false | Allow OIDC single sign-on; requires the three settings below |
 | `MATE_OIDC_ISSUER`, `MATE_OIDC_CLIENT_ID`, `MATE_OIDC_CLIENT_SECRET` | unset | The provider and the client registered there |
 | `MATE_OIDC_NAME` | `OIDC` | Label of the login button |
-| `MATE_OIDC_SCOPES` | `openid profile email` | |
+| `MATE_OIDC_SCOPES` | `openid profile email` | Add e.g. `groups` if you use the admin mapping |
+| `MATE_OIDC_REGISTRATION` | false | Let unknown SSO users register without an invite. Only enable if the provider restricts who may sign in |
+| `MATE_OIDC_ADMIN_CLAIM`, `MATE_OIDC_ADMIN_VALUE` | unset | Users whose ID token claim (e.g. `groups`) equals / contains the value are admins; granted and revoked at each SSO login. Set both or neither |
 | `MATE_SESSION_TTL_DAYS` | 30 | |
 | `MATE_FORWARDED_ALLOW_IPS` | `127.0.0.1` | Reverse proxies whose `X-Forwarded-For` is trusted (`*` = all). Behind a proxy, set it to the proxy's address, or login throttling sees only the proxy's IP |
 | `MATE_INVITE_TTL_HOURS` | 72 | |

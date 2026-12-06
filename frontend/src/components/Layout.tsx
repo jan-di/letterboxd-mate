@@ -123,6 +123,7 @@ export function AppLayout() {
 
 const ADMIN_MENU: { group: string; items: { to: string; label: string }[] }[] = [
   { group: "nav.adminTasks", items: [{ to: "/admin/tasks", label: "admin.tasksOverview" }] },
+  { group: "nav.adminUsers", items: [{ to: "/admin/users", label: "admin.users" }] },
   {
     group: "nav.adminCache",
     items: [
