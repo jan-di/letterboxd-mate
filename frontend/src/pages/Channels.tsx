@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, ApiError, type Channel, type Channels as ChannelList, type LetterboxdUser, type PairingStatus, type TelegramPairing, type Workspace } from "../api";
+import { api, ApiError, type Channel, type Channels as ChannelList, type LetterboxdUser, type PairingStatus, type TelegramPairing, type FilmSet } from "../api";
 import { useDirtySection } from "../components/Dirty";
 import { Chevron, Plus } from "../components/icons";
 import { useBackdropClose } from "../components/useBackdropClose";
@@ -10,18 +10,18 @@ import { UsersList, UsersMode } from "./Actions";
 
 type TestState = { state: "sending" } | { state: "ok" } | { state: "failed"; error: string };
 
-/** The workspace's external channels (the feed is not listed), see docs/spec/ui.md#channels.
+/** The set's external channels (the feed is not listed), see docs/spec/ui.md#channels.
  * Adding, removing and testing are immediate; enabled and users are a draft saved with the bar. */
 export default function Channels({
-  workspace,
+  set,
   usersVersion,
 }: {
-  workspace: Workspace;
-  usersVersion: number; // changes when the workspace's Letterboxd users change: reload
+  set: FilmSet;
+  usersVersion: number; // changes when the set's Letterboxd users change: reload
 }) {
   const { t } = useI18n();
-  const id = workspace.id;
-  const manager = workspace.role === "manager";
+  const id = set.id;
+  const manager = set.role === "manager";
   const [list, setList] = useState<ChannelList | null>(null);
   const [users, setUsers] = useState<LetterboxdUser[]>([]);
   const [adding, setAdding] = useState(false);
@@ -90,7 +90,7 @@ export default function Channels({
         {list?.items.map((c) => (
           <ChannelBlock
             key={c.id}
-            workspaceId={id}
+            setId={id}
             channel={c}
             users={users}
             manager={manager}
@@ -107,7 +107,7 @@ export default function Channels({
       </div>
       {adding && (
         <AddChannelDialog
-          workspaceId={id}
+          setId={id}
           onClose={() => {
             setAdding(false);
             void load().catch((e) => setError(message(e)));
@@ -121,14 +121,14 @@ export default function Channels({
 interface Draft {
   enabled: boolean;
   language: Lang | null; // null: not a choice of this channel
-  user_ids: string[] | null; // null: all users of the workspace
+  user_ids: string[] | null; // null: all users of the set
 }
 
 const draftOf = (c: Channel): Draft => ({ enabled: c.enabled, language: c.language, user_ids: c.letterboxd_users?.map((u) => u.id) ?? null });
 const sameSet = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x));
 
 function ChannelBlock({
-  workspaceId,
+  setId,
   channel: c,
   users,
   manager,
@@ -139,9 +139,9 @@ function ChannelBlock({
   onRemove,
   onChange,
 }: {
-  workspaceId: string;
+  setId: string;
   channel: Channel;
-  users: LetterboxdUser[]; // the workspace's Letterboxd users
+  users: LetterboxdUser[]; // the set's Letterboxd users
   manager: boolean;
   open: boolean;
   onToggle: () => void;
@@ -155,7 +155,7 @@ function ChannelBlock({
   const bodyId = `channel-${c.id}`;
   const chat = c.chat_type ? t(`channels.chat.${c.chat_type}` as never) : "";
 
-  // Users removed from the workspace meanwhile are not part of a selection any more.
+  // Users removed from the set meanwhile are not part of a selection any more.
   const userIds = draft.user_ids && draft.user_ids.filter((x) => users.some((u) => u.id === x));
   const stored = c.letterboxd_users?.map((u) => u.id) ?? null;
   const changed = {
@@ -177,7 +177,7 @@ function ChannelBlock({
     reset: () => setDraft(draftOf(c)),
     save: async () => {
       if (changed.users && userIds?.length === 0) throw new Error(t("users.atLeastOne"));
-      const next = await api.updateChannel(workspaceId, c.id, {
+      const next = await api.updateChannel(setId, c.id, {
         ...(changed.enabled ? { enabled: draft.enabled } : {}),
         ...(changed.language && draft.language ? { language: draft.language } : {}),
         ...(changed.users ? { letterboxd_user_ids: userIds } : {}),
@@ -297,7 +297,7 @@ const POLL_MS = 2000;
 
 /** The assistant that connects a Telegram chat: choose the kind, follow the steps, wait for the
  * bot to hear from the chat (docs/spec/channels.md#pairing-adding-a-channel). */
-function AddChannelDialog({ workspaceId, onClose }: { workspaceId: string; onClose: () => void }) {
+function AddChannelDialog({ setId, onClose }: { setId: string; onClose: () => void }) {
   const { t } = useI18n();
   const dialog = useRef<HTMLDialogElement>(null);
   const close = () => dialog.current?.close(); // fires onClose, which hands control back
@@ -313,7 +313,7 @@ function AddChannelDialog({ workspaceId, onClose }: { workspaceId: string; onClo
   async function start(chat: "private" | "group") {
     setError("");
     try {
-      setPairing(await api.createTelegramPairing(workspaceId, chat));
+      setPairing(await api.createTelegramPairing(setId, chat));
       setStep("pair");
     } catch (e) {
       setError(e instanceof ApiError ? e.message : t("common.requestFailed"));
@@ -364,7 +364,7 @@ function AddChannelDialog({ workspaceId, onClose }: { workspaceId: string; onClo
       )}
       {step === "pair" && pairing && (
         <Pairing
-          workspaceId={workspaceId}
+          setId={setId}
           pairing={pairing}
           onRestart={() => {
             setPairing(null);
@@ -383,12 +383,12 @@ function AddChannelDialog({ workspaceId, onClose }: { workspaceId: string; onClo
 }
 
 function Pairing({
-  workspaceId,
+  setId,
   pairing,
   onRestart,
   onDone,
 }: {
-  workspaceId: string;
+  setId: string;
   pairing: TelegramPairing;
   onRestart: () => void;
   onDone: () => void;
@@ -404,12 +404,12 @@ function Pairing({
     const timer = setInterval(() => {
       setNow(Date.now());
       api
-        .telegramPairing(workspaceId, pairing.id)
+        .telegramPairing(setId, pairing.id)
         .then(setStatus)
         .catch(() => undefined); // a failed poll is simply tried again
     }, POLL_MS);
     return () => clearInterval(timer);
-  }, [workspaceId, pairing.id, finished]);
+  }, [setId, pairing.id, finished]);
 
   if (status?.status === "done" && status.channel) {
     return (

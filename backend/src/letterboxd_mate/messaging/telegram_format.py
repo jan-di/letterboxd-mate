@@ -75,26 +75,24 @@ TEXTS: dict[str, dict[str, str]] = {
         "done": "🏁 {name} is done with {source}:",
         "done.list": "No more unwatched films found on this list.",
         "done.dynamic": "No more unwatched films found.",
-        "check": "✅ Test message\nThis chat receives the messages of the workspace {workspace}.",
+        "check": "✅ Test message\nThis chat receives the messages of the set {set}.",
         "start.connected": "👋 Hi! This chat receives the messages of: {names}.",
-        "start.more": "To connect it to another workspace, send me {command}.",
+        "start.more": "To connect it to another set, send me {command}.",
         "start.unconnected": (
-            "👋 Hi! I am the Letterboxd Mate bot, but this chat is not connected to a "
-            "workspace yet."
+            "👋 Hi! I am the Letterboxd Mate bot, but this chat is not connected to a set yet."
         ),
         "start.howto": (
-            "To connect it, a manager opens the workspace settings, adds a channel under "
+            "To connect it, a manager opens the set settings, adds a channel under "
             "{channels} and sends me the code here: {command}."
         ),
         "channels": "Channels",
         "manage": "⚙️ Manage {name}",
-        "pair.usage": "Please send the code from the workspace settings: {command}.",
+        "pair.usage": "Please send the code from the set settings: {command}.",
         "pair.bad": (
-            "❌ That code is invalid or has expired. Create a new one in the workspace settings."
+            "❌ That code is invalid or has expired. Create a new one in the set settings."
         ),
         "connected": (
-            "🎬 Connected! From now on this chat receives the messages of the workspace "
-            "{workspace}."
+            "🎬 Connected! From now on this chat receives the messages of the set {set}."
         ),
     },
     "de": {
@@ -117,27 +115,25 @@ TEXTS: dict[str, dict[str, str]] = {
         "done": "🏁 {name} hat alle Filme gesehen aus {source}:",
         "done.list": "Keine ungesehenen Filme mehr in dieser Liste gefunden.",
         "done.dynamic": "Keine ungesehenen Filme mehr gefunden.",
-        "check": "✅ Testnachricht\nDieser Chat erhält die Nachrichten des Workspace {workspace}.",
+        "check": "✅ Testnachricht\nDieser Chat erhält die Nachrichten des Sets {set}.",
         "start.connected": "👋 Hallo! Dieser Chat erhält die Nachrichten von: {names}.",
-        "start.more": "Um ihn mit einem weiteren Workspace zu verbinden, sende mir {command}.",
+        "start.more": "Um ihn mit einem weiteren Set zu verbinden, sende mir {command}.",
         "start.unconnected": (
             "👋 Hallo! Ich bin der Letterboxd-Mate-Bot, aber dieser Chat ist noch mit keinem "
-            "Workspace verbunden."
+            "Set verbunden."
         ),
         "start.howto": (
-            "Zum Verbinden öffnet ein Manager die Einstellungen des Workspace, fügt unter "
+            "Zum Verbinden öffnet ein Manager die Einstellungen des Sets, fügt unter "
             "{channels} einen Kanal hinzu und sendet mir hier den Code: {command}."
         ),
         "channels": "Kanäle",
         "manage": "⚙️ {name} verwalten",
-        "pair.usage": "Bitte sende den Code aus den Einstellungen des Workspace: {command}.",
+        "pair.usage": "Bitte sende den Code aus den Einstellungen des Sets: {command}.",
         "pair.bad": (
             "❌ Dieser Code ist ungültig oder abgelaufen. "
-            "Erstelle in den Einstellungen des Workspace einen neuen."
+            "Erstelle in den Einstellungen des Sets einen neuen."
         ),
-        "connected": (
-            "🎬 Verbunden! Ab jetzt erhält dieser Chat die Nachrichten des Workspace {workspace}."
-        ),
+        "connected": ("🎬 Verbunden! Ab jetzt erhält dieser Chat die Nachrichten des Sets {set}."),
     },
 }
 
@@ -203,7 +199,7 @@ def _source_link(source: SourceRef, lang: str) -> str:
 
 
 def next_unwatched(m: NextUnwatched, lang: str = DEFAULT_LANGUAGE) -> list[ChatMessage]:
-    """The intro names the Letterboxd user (a workspace has several); the film is shown as in
+    """The intro names the Letterboxd user (a set has several); the film is shown as in
     an activity message, with its rank in front of the title."""
     name = esc(m.user.display_name)
     source = _source_link(m.source, lang)
@@ -372,19 +368,19 @@ def _code(text: str) -> str:
     return f"`{text}`"
 
 
-def manage_link(workspace_name: str, url: str, lang: str) -> str:
-    """The line that leads to the workspace's settings in the web app."""
-    return link(tr(lang, "manage", name=esc(workspace_name)), url)
+def manage_link(set_name: str, url: str, lang: str) -> str:
+    """The line that leads to the set's settings in the web app."""
+    return link(tr(lang, "manage", name=esc(set_name)), url)
 
 
-def check_message(workspace_name: str, url: str, lang: str = DEFAULT_LANGUAGE) -> ChatMessage:
-    text = tr(lang, "check", workspace=f"*{esc(workspace_name)}*")
-    return ChatMessage(f"{text}\n\n{manage_link(workspace_name, url, lang)}", MARKDOWN, silent=True)
+def check_message(set_name: str, url: str, lang: str = DEFAULT_LANGUAGE) -> ChatMessage:
+    text = tr(lang, "check", set=f"*{esc(set_name)}*")
+    return ChatMessage(f"{text}\n\n{manage_link(set_name, url, lang)}", MARKDOWN, silent=True)
 
 
 def start_message(connected_to: list[tuple[str, str]], lang: str = DEFAULT_LANGUAGE) -> ChatMessage:
     """The answer to /start: what this bot is and how to connect the chat. `connected_to`: the
-    names and settings URLs of the workspaces the chat is connected to."""
+    names and settings URLs of the sets the chat is connected to."""
     command = _code("/pair <code>")
     if connected_to:
         names = ", ".join(link(f"*{esc(n)}*", url) for n, url in connected_to)
@@ -399,7 +395,7 @@ def start_message(connected_to: list[tuple[str, str]], lang: str = DEFAULT_LANGU
 def settings_message(
     connected_to: list[tuple[str, str]], lang: str = DEFAULT_LANGUAGE
 ) -> ChatMessage:
-    """The answer to /settings: a link to the settings of each workspace of the chat."""
+    """The answer to /settings: a link to the settings of each set of the chat."""
     if not connected_to:
         return start_message([], lang)
     text = "\n".join(manage_link(name, url, lang) for name, url in connected_to)
@@ -414,6 +410,6 @@ def bad_code_message(lang: str = DEFAULT_LANGUAGE) -> ChatMessage:
     return ChatMessage(tr(lang, "pair.bad"), MARKDOWN, silent=True)
 
 
-def connected_message(workspace_name: str, url: str, lang: str = DEFAULT_LANGUAGE) -> ChatMessage:
-    text = tr(lang, "connected", workspace=f"*{esc(workspace_name)}*")
-    return ChatMessage(f"{text}\n\n{manage_link(workspace_name, url, lang)}", MARKDOWN)
+def connected_message(set_name: str, url: str, lang: str = DEFAULT_LANGUAGE) -> ChatMessage:
+    text = tr(lang, "connected", set=f"*{esc(set_name)}*")
+    return ChatMessage(f"{text}\n\n{manage_link(set_name, url, lang)}", MARKDOWN)

@@ -3,7 +3,7 @@
 import pytest
 from test_actions_api import FakeKinoheld, cinema
 from test_admin_api import admin_login
-from test_workspaces_api import add_member, login, make_workspace
+from test_sets_api import add_member, login, make_set
 
 from letterboxd_mate.letterboxd import ListSummary, NotFound, Unavailable
 from letterboxd_mate.services.letterboxd_lists import InvalidInput, parse_list_url
@@ -53,7 +53,7 @@ def fake(app):
 
 
 def base(ws, path=""):
-    return f"/api/workspaces/{ws['id']}{path}"
+    return f"/api/sets/{ws['id']}{path}"
 
 
 async def make(c, ws, type_, **ids):
@@ -84,7 +84,7 @@ def test_parse_list_url():
 
 async def test_new_actions_start_with_all_options(app, db, fake):
     alice = await login(app, db, "alice")
-    ws = await make_workspace(alice)
+    ws = await make_set(alice)
 
     a = await make(alice, ws, "activity")
     assert a["activity_types"] == ["diary", "review", "watchlist", "like", "rating"]
@@ -110,7 +110,7 @@ async def test_new_actions_start_with_all_options(app, db, fake):
 
 async def test_activity_types(app, db, fake):
     alice = await login(app, db, "alice")
-    ws = await make_workspace(alice)
+    ws = await make_set(alice)
     a = await make(alice, ws, "activity")
     url = base(ws, f"/actions/{a['id']}")
     r = await alice.patch(url, json={"activity_types": ["rating", "diary", "rating"]})
@@ -124,7 +124,7 @@ async def test_activity_types(app, db, fake):
 
 async def test_dynamic_list_settings(app, db, fake):
     alice = await login(app, db, "alice")
-    ws = await make_workspace(alice)
+    ws = await make_set(alice)
     d = await make(alice, ws, "track_dynamic_list")
     url = base(ws, f"/actions/{d['id']}")
     r = await alice.patch(
@@ -153,7 +153,7 @@ async def test_dynamic_list_settings(app, db, fake):
 
 async def test_settings_of_other_types_are_rejected(app, db, fake):
     alice = await login(app, db, "alice")
-    ws = await make_workspace(alice)
+    ws = await make_set(alice)
     activity = await make(alice, ws, "activity")
     track = await make(alice, ws, "track_list")
     dynamic = await make(alice, ws, "track_dynamic_list")
@@ -178,7 +178,7 @@ async def test_settings_of_other_types_are_rejected(app, db, fake):
 
 async def test_list_selector_search_and_resolve(app, db, fake):
     alice = await login(app, db, "alice")
-    ws = await make_workspace(alice)
+    ws = await make_set(alice)
 
     r = await alice.get(base(ws, "/letterboxd-lists/search?q=top"))
     assert r.status_code == 200
@@ -202,7 +202,7 @@ async def test_list_selector_search_and_resolve(app, db, fake):
 
 async def test_track_list_is_created_with_its_list(app, db, fake):
     alice = await login(app, db, "alice")
-    ws = await make_workspace(alice)
+    ws = await make_set(alice)
     t = await make(alice, ws, "track_list", list_id="def34")
     assert t["list"] == {
         "id": "def34",
@@ -223,7 +223,7 @@ async def test_track_list_is_created_with_its_list(app, db, fake):
 async def test_list_selector_permissions_and_upstream(app, db, fake):
     alice = await login(app, db, "alice")
     bob = await login(app, db, "bob")
-    ws = await make_workspace(alice)
+    ws = await make_set(alice)
     await add_member(alice, ws, "bob", "viewer")
     body = {"type": "track_list", "list_id": "abc12"}
 
@@ -247,7 +247,7 @@ async def test_list_selector_permissions_and_upstream(app, db, fake):
 
 async def test_list_snapshot_is_cached_and_browsable_by_admin(app, db, fake):
     alice = await login(app, db, "alice")
-    ws = await make_workspace(alice)
+    ws = await make_set(alice)
     for _ in range(2):
         await make(alice, ws, "track_list")
 
@@ -257,7 +257,7 @@ async def test_list_snapshot_is_cached_and_browsable_by_admin(app, db, fake):
     assert kinds["letterboxd-lists"]["ttl_seconds"] == 86400
     r = await admin.get("/api/admin/cache/letterboxd-lists")
     (item,) = r.json()["items"]
-    assert (item["id"], item["name"], item["workspace_count"], item["stale"]) == (
+    assert (item["id"], item["name"], item["set_count"], item["stale"]) == (
         "abc12",
         "Top 10",
         1,

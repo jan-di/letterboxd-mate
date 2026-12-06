@@ -19,12 +19,12 @@ from letterboxd_mate.models import (
     Action,
     ActionLetterboxdUser,
     ActionUserState,
+    FilmSet,
     LetterboxdList,
     LetterboxdUser,
     Message,
+    SetLetterboxdUser,
     Task,
-    Workspace,
-    WorkspaceLetterboxdUser,
 )
 from letterboxd_mate.services import tracking
 
@@ -109,8 +109,8 @@ def lb() -> FakeLetterboxd:
     return fake
 
 
-async def make_workspace(db, name="W", users=("U1",)) -> Workspace:
-    ws = Workspace(name=name)
+async def make_set(db, name="W", users=("U1",)) -> FilmSet:
+    ws = FilmSet(name=name)
     db.add(ws)
     await db.flush()
     for u in users:
@@ -124,7 +124,7 @@ async def make_workspace(db, name="W", users=("U1",)) -> Workspace:
                 )
             )
             await db.flush()
-        db.add(WorkspaceLetterboxdUser(workspace_id=ws.id, letterboxd_id=u))
+        db.add(SetLetterboxdUser(set_id=ws.id, letterboxd_id=u))
     return ws
 
 
@@ -142,7 +142,7 @@ async def add_list_action(db, ws, list_id="L1", **kw) -> Action:
         )
         await db.flush()
     action = Action(
-        workspace_id=ws.id,
+        set_id=ws.id,
         type="track_list",
         list_id=list_id,
         track_next_unwatched=kw.pop("track_next_unwatched", True),
@@ -155,7 +155,7 @@ async def add_list_action(db, ws, list_id="L1", **kw) -> Action:
 
 async def add_dynamic_action(db, ws, limit=3, **kw) -> Action:
     action = Action(
-        workspace_id=ws.id,
+        set_id=ws.id,
         type="track_dynamic_list",
         sort="popularity",
         list_limit=limit,
@@ -183,7 +183,7 @@ async def messages_of(db, ws) -> list[Message]:
     return list(
         await db.scalars(
             select(Message)
-            .where(Message.workspace_id == ws.id)
+            .where(Message.set_id == ws.id)
             .order_by(Message.created_at, Message.payload["user"]["id"].astext)
             .execution_options(populate_existing=True)
         )
@@ -191,7 +191,7 @@ async def messages_of(db, ws) -> list[Message]:
 
 
 async def test_first_run_announces_each_user_with_rank(db, lb):
-    ws = await make_workspace(db, users=("U1", "U2"))
+    ws = await make_set(db, users=("U1", "U2"))
     action = await add_list_action(db, ws)
     lb.watched["U1"] = {"a"}
     await db.commit()
@@ -216,7 +216,7 @@ async def test_first_run_announces_each_user_with_rank(db, lb):
 
 
 async def test_unchanged_run_is_silent_and_a_change_is_seen_next_run(db, lb):
-    ws = await make_workspace(db)
+    ws = await make_set(db)
     action = await add_list_action(db, ws)
     await db.commit()
     assert await tracking.run(db, lb, action.id) == 1
@@ -235,7 +235,7 @@ async def test_unchanged_run_is_silent_and_a_change_is_seen_next_run(db, lb):
 
 
 async def test_rank_change_alone_is_announced(db, lb):
-    ws = await make_workspace(db)
+    ws = await make_set(db)
     action = await add_list_action(db, ws)
     await db.commit()
     await tracking.run(db, lb, action.id)
@@ -250,7 +250,7 @@ async def test_rank_change_alone_is_announced(db, lb):
 
 
 async def test_done_when_everything_is_watched(db, lb):
-    ws = await make_workspace(db)
+    ws = await make_set(db)
     action = await add_list_action(db, ws)
     lb.watched["U1"] = {"a", "b", "c", "d"}
     await db.commit()
@@ -263,7 +263,7 @@ async def test_done_when_everything_is_watched(db, lb):
 
 
 async def test_list_ranking_is_refetched_only_when_the_version_changes(db, lb):
-    ws = await make_workspace(db)
+    ws = await make_set(db)
     action = await add_list_action(db, ws)
     await db.commit()
     await tracking.run(db, lb, action.id)
@@ -285,10 +285,10 @@ async def test_list_ranking_is_refetched_only_when_the_version_changes(db, lb):
     assert len([c for c in lb.calls if c[0] == "list_films" and c[2] is None]) == 2
 
 
-async def test_workspaces_share_fetching(db, lb):
-    ws1 = await make_workspace(db, "one")
-    ws2 = await make_workspace(db, "two")
-    ws3 = await make_workspace(db, "three")
+async def test_sets_share_fetching(db, lb):
+    ws1 = await make_set(db, "one")
+    ws2 = await make_set(db, "two")
+    ws3 = await make_set(db, "three")
     actions = [await add_list_action(db, ws) for ws in (ws1, ws2, ws3)]
     await db.commit()
 
@@ -301,11 +301,11 @@ async def test_workspaces_share_fetching(db, lb):
     assert len([c for c in lb.calls if c[0] == "list_films" and c[2] == "U1"]) == 1
     assert lb.count("get_film") == 0  # came along with the list
     for ws in (ws1, ws2, ws3):
-        assert len(await messages_of(db, ws)) == 1  # every workspace still gets its message
+        assert len(await messages_of(db, ws)) == 1  # every set still gets its message
 
 
 async def test_change_missing_from_the_ranking_refetches_it_once(db, lb):
-    ws = await make_workspace(db)
+    ws = await make_set(db)
     action = await add_list_action(db, ws)
     await db.commit()
     await tracking.run(db, lb, action.id)
@@ -326,7 +326,7 @@ async def test_change_missing_from_the_ranking_refetches_it_once(db, lb):
 
 
 async def test_dynamic_list_rank_and_limit(db, lb):
-    ws = await make_workspace(db)
+    ws = await make_set(db)
     action = await add_dynamic_action(db, ws, limit=3)
     lb.watched["U1"] = {"a"}
     await db.commit()
@@ -349,8 +349,8 @@ async def test_dynamic_list_rank_and_limit(db, lb):
 
 
 async def test_dynamic_ranking_is_shared_by_limit_and_users(db, lb):
-    ws1 = await make_workspace(db, "one", users=("U1", "U2"))
-    ws2 = await make_workspace(db, "two", users=("U1",))
+    ws1 = await make_set(db, "one", users=("U1", "U2"))
+    ws2 = await make_set(db, "two", users=("U1",))
     a1 = await add_dynamic_action(db, ws1)
     a2 = await add_dynamic_action(db, ws2)
     await db.commit()
@@ -362,7 +362,7 @@ async def test_dynamic_ranking_is_shared_by_limit_and_users(db, lb):
 
 
 async def test_unreadable_user_is_skipped_not_fatal(db, lb):
-    ws = await make_workspace(db, users=("U1", "U2"))
+    ws = await make_set(db, users=("U1", "U2"))
     action = await add_list_action(db, ws)
     lb.private.add("U1")
     await db.commit()
@@ -383,7 +383,7 @@ async def test_unreadable_user_is_skipped_not_fatal(db, lb):
 
 
 async def test_successful_run_records_ok(db, lb):
-    ws = await make_workspace(db)
+    ws = await make_set(db)
     action = await add_list_action(db, ws)
     await db.commit()
     await tracking.run(db, lb, action.id)
@@ -393,7 +393,7 @@ async def test_successful_run_records_ok(db, lb):
 
 
 async def test_restricted_action_only_uses_its_users(db, lb):
-    ws = await make_workspace(db, users=("U1", "U2"))
+    ws = await make_set(db, users=("U1", "U2"))
     action = await add_list_action(db, ws, users_restricted=True)
     db.add(ActionLetterboxdUser(action_id=action.id, letterboxd_id="U2"))
     await db.commit()
@@ -403,7 +403,7 @@ async def test_restricted_action_only_uses_its_users(db, lb):
 
 
 async def test_nothing_happens_when_off(db, lb):
-    ws = await make_workspace(db)
+    ws = await make_set(db)
     disabled = await add_list_action(db, ws, enabled=False)
     no_track = await add_list_action(db, ws, track_next_unwatched=False)
     await db.commit()
@@ -413,7 +413,7 @@ async def test_nothing_happens_when_off(db, lb):
 
 
 async def test_failed_run_keeps_neither_state_nor_messages(db, lb):
-    ws = await make_workspace(db)
+    ws = await make_set(db)
     ws_id = ws.id
     action = await add_list_action(db, ws)
     await db.commit()
@@ -450,7 +450,7 @@ async def test_failed_run_keeps_neither_state_nor_messages(db, lb):
 
 
 async def test_scheduler_runs_track_actions_hourly_and_handler_publishes(settings, app, db, lb):
-    ws = await make_workspace(db)
+    ws = await make_set(db)
     await add_list_action(db, ws)
     await add_dynamic_action(db, ws)
     await db.commit()
@@ -471,7 +471,7 @@ async def test_scheduler_runs_track_actions_hourly_and_handler_publishes(setting
 
 
 async def test_run_without_letterboxd_credentials_fails_visibly(settings, app, db):
-    ws = await make_workspace(db)
+    ws = await make_set(db)
     await add_list_action(db, ws)
     await db.commit()
     worker = w.Worker(settings, periodic=[])
@@ -496,13 +496,13 @@ async def test_publish_enqueues_one_delivery_per_external_channel(
         async def deliver(self, db, message, channel, ctx):
             delivered.append((message.type, channel.destination))
 
-    async def external(db, workspace_id, letterboxd_id=None):
+    async def external(db, set_id, letterboxd_id=None):
         return [channels.Channel("fake", "chat-1"), channels.Channel("fake", "chat-2")]
 
     monkeypatch.setitem(channels.HANDLERS, "fake", Fake())
     monkeypatch.setattr(channels, "external_channels", external)
 
-    ws = await make_workspace(db)
+    ws = await make_set(db)
     action = await add_list_action(db, ws)
     await db.commit()
     await tracking.run(db, lb, action.id)

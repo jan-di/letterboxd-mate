@@ -2,7 +2,7 @@ import uuid
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import select
-from test_workspaces_api import add_member, login, make_workspace
+from test_sets_api import add_member, login, make_set
 
 from letterboxd_mate import worker as w
 from letterboxd_mate.messaging.types import NextUnwatched, SourceRef, UserRef
@@ -28,22 +28,22 @@ async def seed(db, ws_id, count: int, start=None):
 
 async def test_feed_is_newest_first_and_paginated(app, db):
     owner = await login(app, db, "owner")
-    ws = await make_workspace(owner)
+    ws = await make_set(owner)
     await seed(db, ws["id"], 5)
 
-    r = await owner.get(f"/api/workspaces/{ws['id']}/messages?limit=2")
+    r = await owner.get(f"/api/sets/{ws['id']}/messages?limit=2")
     body = r.json()
     assert [m["payload"]["rank"] for m in body["items"]] == [4, 3]
     assert body["items"][0]["type"] == "next_unwatched" and body["items"][0]["version"] == 1
     assert body["items"][0]["payload"]["user"]["display_name"] == "User 4"
 
     r = await owner.get(
-        f"/api/workspaces/{ws['id']}/messages", params={"limit": 2, "before": body["next_cursor"]}
+        f"/api/sets/{ws['id']}/messages", params={"limit": 2, "before": body["next_cursor"]}
     )
     body = r.json()
     assert [m["payload"]["rank"] for m in body["items"]] == [2, 1]
     r = await owner.get(
-        f"/api/workspaces/{ws['id']}/messages", params={"limit": 2, "before": body["next_cursor"]}
+        f"/api/sets/{ws['id']}/messages", params={"limit": 2, "before": body["next_cursor"]}
     )
     body = r.json()
     assert [m["payload"]["rank"] for m in body["items"]] == [0]
@@ -54,26 +54,26 @@ async def test_viewers_read_strangers_do_not(app, db):
     owner = await login(app, db, "owner")
     viewer = await login(app, db, "viewer")
     stranger = await login(app, db, "stranger")
-    ws = await make_workspace(owner)
+    ws = await make_set(owner)
     assert (await add_member(owner, ws, "viewer")).status_code == 201
     await seed(db, ws["id"], 1)
 
-    assert len((await viewer.get(f"/api/workspaces/{ws['id']}/messages")).json()["items"]) == 1
-    assert (await stranger.get(f"/api/workspaces/{ws['id']}/messages")).status_code == 404
-    assert (await owner.get(f"/api/workspaces/{ws['id']}/messages?before=junk")).status_code == 422
+    assert len((await viewer.get(f"/api/sets/{ws['id']}/messages")).json()["items"]) == 1
+    assert (await stranger.get(f"/api/sets/{ws['id']}/messages")).status_code == 404
+    assert (await owner.get(f"/api/sets/{ws['id']}/messages?before=junk")).status_code == 422
 
 
-async def test_feeds_are_per_workspace(app, db):
+async def test_feeds_are_per_set(app, db):
     owner = await login(app, db, "owner")
-    one = await make_workspace(owner, "one")
-    two = await make_workspace(owner, "two")
+    one = await make_set(owner, "one")
+    two = await make_set(owner, "two")
     await seed(db, one["id"], 2)
-    assert (await owner.get(f"/api/workspaces/{two['id']}/messages")).json()["items"] == []
+    assert (await owner.get(f"/api/sets/{two['id']}/messages")).json()["items"] == []
 
 
 async def test_old_messages_are_purged(settings, app, db):
     owner = await login(app, db, "owner")
-    ws = await make_workspace(owner)
+    ws = await make_set(owner)
     await seed(db, ws["id"], 2, start=datetime.now(UTC) - timedelta(days=100))
     await seed(db, ws["id"], 1, start=datetime.now(UTC))
     worker = w.Worker(settings, periodic=[w.Periodic("housekeeping.purge_messages", timedelta(1))])

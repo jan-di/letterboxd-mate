@@ -1,16 +1,16 @@
 # Actions
 
-An **action** is a configured instance of a predefined **action type**. Actions are what a Workspace
+An **action** is a configured instance of a predefined **action type**. Actions are what a Set
 actually does.
 
 ## Principles
 
 - Action types are **predefined in code**. Managers cannot invent new types, only add instances of
   existing ones.
-- A Workspace can have **multiple actions of the same type**. Each instance has its own configuration and
+- A Set can have **multiple actions of the same type**. Each instance has its own configuration and
   its own state. Example: the "track list" type targets one specific Letterboxd list; to follow three
   lists, add three actions.
-- An action belongs to exactly one Workspace.
+- An action belongs to exactly one Set.
 - An action has no name of its own: its **title** is derived from its defining setting (the cinema,
   the list, ...; see each type) and falls back to the type's name. Titles are computed for display,
   never stored, and need not be unique. An action can be enabled or disabled without deleting it.
@@ -19,7 +19,7 @@ actually does.
   created, is required, and cannot be changed afterwards; to follow something else, add another
   action. All other settings are edited later.
 - Only Managers add, change and remove actions; all members can see them.
-- Actions deliver their output as messages to all [channels](channels.md) of the Workspace.
+- Actions deliver their output as messages to all [channels](channels.md) of the Set.
 
 ## Status
 
@@ -29,7 +29,7 @@ task is retried, and the failure is recorded for each attempt) or if data could 
 (for example the list no longer exists, or a user is private; the error names the user). A later
 successful run replaces it. When a run fails and the run before did not (or there was none), the
 action also sends an [`action_failed` message](channels.md#message-types) to the channels of the
-Workspace; while it keeps failing this is not repeated, so a retry or the next scheduled run does
+Set; while it keeps failing this is not repeated, so a retry or the next scheduled run does
 not flood the channels. Failures that are not Letterboxd's own errors show a generic error: details
 stay in the worker's log. Recovery sends nothing. Runs that do nothing (disabled action, no users, *Track next
 unwatched film* off) record nothing. The UI shows it in the block like the
@@ -37,11 +37,11 @@ unwatched film* off) record nothing. The UI shows it in the block like the
 
 ## Letterboxd users per action
 
-- By default an action uses **all** [Letterboxd users](letterboxd-users.md) of its Workspace.
+- By default an action uses **all** [Letterboxd users](letterboxd-users.md) of its Set.
 - Optionally, an action is restricted to a selected **subset** of them. The selection is stored per
-  action and may only contain users of the action's Workspace. A Manager cannot save an empty
+  action and may only contain users of the action's Set. A Manager cannot save an empty
   selection; "all" is expressed by having no restriction.
-- When a Letterboxd user is removed from the Workspace it is removed from every selection. If that
+- When a Letterboxd user is removed from the Set it is removed from every selection. If that
   empties a selection, the action **stays restricted, to nobody** (it has no active users), so
   that removing a user never makes an action cover more users than before. A Manager can select
   users again or switch the action back to all users.
@@ -82,7 +82,7 @@ Configuration:
 
 - **Cinema** (identifying): one [Kinoheld cinema](kinoheld-api.md), stored as Kinoheld cinema id.
   It is chosen in the creation dialog with the **cinema selector**. The same cinema may be used
-  by several actions. If the output turns out to need combining the cinemas of a Workspace (for
+  by several actions. If the output turns out to need combining the cinemas of a Set (for
   example a film that plays in two of them), that is an *Open question* of the output
   specification.
   - **One search field.** The text is used twice: as a **name** search over cinema names, and as
@@ -101,7 +101,7 @@ Configuration:
   - Each result shows the cinema's picture (if it has one; see [kinoheld-api.md](kinoheld-api.md)),
     name and city; hovering or tapping the city shows the full address. Picking a result **creates
     one action for that cinema** right away; the selector stays open so several cinemas can be
-    picked, and cinemas that already have an action of this Workspace are marked as added.
+    picked, and cinemas that already have an action of this Set are marked as added.
   - The selector is only available to Managers (it consumes API quota).
 - **Compare with**: which data of the active Letterboxd users the program is compared with,
   selected with checkboxes. New actions start with all options; none selected is allowed (the
@@ -135,7 +135,7 @@ Execution:
   [worker.md](worker.md#scheduler)).
 - **Activity**: the user's **own** activity of the selected types, as Letterboxd reports it, with
   its creation time. All activity of a user is fetched and cached globally, once, however many
-  actions and Workspaces want it (see [caching.md](caching.md#shared-fetching)).
+  actions and Sets want it (see [caching.md](caching.md#shared-fetching)).
 - **State**: per action and Letterboxd user, the creation time of the newest activity that was
   handled. A run announces every activity of a selected type that is newer, oldest first, and
   then moves the state to the newest activity **of any type** (so unselected types are not looked
@@ -154,7 +154,7 @@ Execution:
 
 Rank in lists: a [Track list](#track-list) or [Track dynamic list](#track-dynamic-list) action
 with **Show rank** enabled adds the film's rank in its list to the `activity` messages of every
-enabled Activity action of the same Workspace, if the film is on that list. Only for the types
+enabled Activity action of the same Set, if the film is on that list. Only for the types
 `diary` and `review`. Only **enabled** track actions count. A message carries one rank per
 source (two actions on the same source count once). The ranking is the cached ranking of
 [Next unwatched tracking](#next-unwatched-tracking) (fetched if not cached yet).
@@ -220,7 +220,7 @@ the chosen order.
 - **Per run**, for each Letterboxd user active for the action (see above): determine the next
   unwatched film and rank. The next unwatched film is always asked from Letterboxd (never from a
   long-lived cache, so a change is seen in the next run), but see
-  [shared fetching](caching.md#shared-fetching) below: actions of any Workspace that need the same
+  [shared fetching](caching.md#shared-fetching) below: actions of any Set that need the same
   answer at about the same time share one request.
 - **State**: per action and Letterboxd user, the film and the rank last announced (or *done*).
   A message is produced when there is no state yet (the first run announces the current state for

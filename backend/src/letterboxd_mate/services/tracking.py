@@ -15,7 +15,7 @@ from ..models import (
     ActionUserState,
     LetterboxdFilm,
     LetterboxdUser,
-    WorkspaceLetterboxdUser,
+    SetLetterboxdUser,
 )
 from . import film_stats, letterboxd_films, messages, rankings
 from .action_runs import record_run
@@ -51,13 +51,13 @@ def source_of(action: Action) -> rankings.Source:
 
 
 async def active_users(db: AsyncSession, action: Action) -> list[LetterboxdUser]:
-    """The Letterboxd users the action works with: all of its workspace, or its restriction."""
+    """The Letterboxd users the action works with: all of its set, or its restriction."""
     if action.users_restricted:
         link = ActionLetterboxdUser
         where = link.action_id == action.id
     else:
-        link = WorkspaceLetterboxdUser
-        where = link.workspace_id == action.workspace_id
+        link = SetLetterboxdUser
+        where = link.set_id == action.set_id
     stmt = (
         select(LetterboxdUser)
         .join(link, link.letterboxd_id == LetterboxdUser.id)
@@ -158,7 +158,7 @@ async def run(db: AsyncSession, client: LetterboxdClient, action_id: uuid.UUID) 
                 film = await letterboxd_films.get_film(db, client, film_id) if film_id else None
                 await messages.publish(
                     db,
-                    action.workspace_id,
+                    action.set_id,
                     action.id,
                     NextUnwatched(
                         user=UserRef(

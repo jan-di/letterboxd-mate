@@ -9,8 +9,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..config import Settings
 from ..kinoheld import KinoheldClient
 from ..letterboxd import LetterboxdClient
-from ..models import User, Workspace
-from ..services import auth, workspaces
+from ..models import FilmSet, User
+from ..services import auth, sets
 
 
 async def get_db(request: Request) -> AsyncIterator[AsyncSession]:
@@ -67,30 +67,30 @@ async def admin_user(user: CurrentUser) -> User:
 AdminUser = Annotated[User, Depends(admin_user)]
 
 
-class WorkspaceAccess:
-    """The workspace a request is about, plus the current user's role in it."""
+class SetAccess:
+    """The set a request is about, plus the current user's role in it."""
 
-    def __init__(self, workspace: Workspace, role: workspaces.Role):
-        self.workspace = workspace
+    def __init__(self, set: FilmSet, role: sets.Role):
+        self.set = set
         self.role = role
 
 
-async def workspace_access(workspace_id: uuid.UUID, user: CurrentUser, db: DB) -> WorkspaceAccess:
+async def set_access(set_id: uuid.UUID, user: CurrentUser, db: DB) -> SetAccess:
     try:
-        workspace, role = await workspaces.get_with_role(db, workspace_id, user)
-    except workspaces.NotFound as e:
+        set, role = await sets.get_with_role(db, set_id, user)
+    except sets.NotFound as e:
         raise HTTPException(status.HTTP_404_NOT_FOUND, str(e)) from None
-    return WorkspaceAccess(workspace, role)
+    return SetAccess(set, role)
 
 
-async def workspace_manager(access: Annotated[WorkspaceAccess, Depends(workspace_access)]):
-    if access.role != workspaces.Role.MANAGER:
+async def set_manager(access: Annotated[SetAccess, Depends(set_access)]):
+    if access.role != sets.Role.MANAGER:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Requires the manager role.")
     return access
 
 
-AnyMember = Annotated[WorkspaceAccess, Depends(workspace_access)]
-Manager = Annotated[WorkspaceAccess, Depends(workspace_manager)]
+AnyMember = Annotated[SetAccess, Depends(set_access)]
+Manager = Annotated[SetAccess, Depends(set_manager)]
 
 
 def letterboxd_client(request: Request) -> LetterboxdClient:

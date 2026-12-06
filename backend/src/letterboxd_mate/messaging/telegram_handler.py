@@ -12,7 +12,7 @@ from telegram import Bot
 from telegram.error import BadRequest, RetryAfter, TelegramError
 from telegram.request import HTTPXRequest
 
-from ..models import Message, WorkspaceChannel
+from ..models import Message, SetChannel
 from . import telegram_format as fmt
 from .channels import HANDLERS, record_result
 from .types import TYPES
@@ -88,10 +88,10 @@ class TelegramHandler:
 
     async def deliver(self, db: AsyncSession, message: Message, channel: Any, ctx: Any) -> None:
         row = await db.scalar(
-            select(WorkspaceChannel).where(
-                WorkspaceChannel.workspace_id == message.workspace_id,
-                WorkspaceChannel.type == "telegram",
-                WorkspaceChannel.destination == channel.destination,
+            select(SetChannel).where(
+                SetChannel.set_id == message.set_id,
+                SetChannel.type == "telegram",
+                SetChannel.destination == channel.destination,
             )
         )
         if row is None or not row.enabled:  # removed or disabled after the delivery was enqueued
@@ -119,17 +119,17 @@ class TelegramHandler:
                 return
         record_result(row, None)
 
-    async def send_test(self, channel: Any, workspace_name: str, url: str, ctx: Any) -> None:
-        message = fmt.check_message(workspace_name, url, channel.language)
+    async def send_test(self, channel: Any, set_name: str, url: str, ctx: Any) -> None:
+        message = fmt.check_message(set_name, url, channel.language)
         await send(_bot(ctx), channel.destination, message)
 
     async def reply(self, chat_id: int, message: fmt.ChatMessage, ctx: Any) -> None:
         await send(_bot(ctx), str(chat_id), message)
 
     async def send_connected(
-        self, chat_id: int, workspace_name: str, url: str, lang: str, ctx: Any
+        self, chat_id: int, set_name: str, url: str, lang: str, ctx: Any
     ) -> None:
-        await send(_bot(ctx), str(chat_id), fmt.connected_message(workspace_name, url, lang))
+        await send(_bot(ctx), str(chat_id), fmt.connected_message(set_name, url, lang))
 
 
 HANDLERS["telegram"] = TelegramHandler()

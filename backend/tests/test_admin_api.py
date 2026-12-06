@@ -2,7 +2,7 @@ from datetime import UTC, datetime, timedelta
 
 from httpx import AsyncClient
 from sqlalchemy import text
-from test_workspaces_api import PW, login, make_workspace
+from test_sets_api import PW, login, make_set
 
 from letterboxd_mate.models import (
     LetterboxdActivity,
@@ -12,7 +12,7 @@ from letterboxd_mate.models import (
     LetterboxdRanking,
     LetterboxdUnwatched,
     LetterboxdUser,
-    WorkspaceLetterboxdUser,
+    SetLetterboxdUser,
 )
 from letterboxd_mate.services import auth
 
@@ -38,7 +38,7 @@ async def seed(db, ws_id=None):
     )
     await db.flush()
     if ws_id:
-        db.add(WorkspaceLetterboxdUser(workspace_id=ws_id, letterboxd_id="A1"))
+        db.add(SetLetterboxdUser(set_id=ws_id, letterboxd_id="A1"))
     await db.commit()
 
 
@@ -111,7 +111,7 @@ async def test_cache_kinds(app, db):
 
 async def test_browse_letterboxd_users(app, db):
     owner = await login(app, db, "owner")
-    ws = await make_workspace(owner)
+    ws = await make_set(owner)
     await seed(db, ws["id"])
     admin = await admin_login(app, db)
 
@@ -119,9 +119,9 @@ async def test_browse_letterboxd_users(app, db):
     body = r.json()
     assert body["total"] == 2
     alice, bob = body["items"]  # ordered by username
-    assert (alice["id"], alice["workspace_count"], alice["stale"]) == ("A1", 1, False)
-    assert (bob["id"], bob["workspace_count"], bob["stale"]) == ("B2", 0, True)
-    assert "workspace" not in str(alice).replace("workspace_count", "")  # never which workspaces
+    assert (alice["id"], alice["set_count"], alice["stale"]) == ("A1", 1, False)
+    assert (bob["id"], bob["set_count"], bob["stale"]) == ("B2", 0, True)
+    assert "set" not in str(alice).replace("set_count", "")  # never which sets
 
     # Search is case-insensitive over username, display name and id; wildcards are literal.
     for q, expected in [("ALI", ["A1"]), ("bob", ["B2"]), ("b2", ["B2"]), ("%", []), ("_", ["B2"])]:
@@ -168,7 +168,7 @@ async def test_task_browser(app, db):
     r = await admin.get("/api/admin/tasks")
     body = r.json()
     assert body["total"] == 2
-    assert all("payload" not in i and "workspace_id" not in i for i in body["items"])
+    assert all("payload" not in i and "set_id" not in i for i in body["items"])
     assert {i["type"] for i in body["items"]} == {"cinema.fetch", "telegram.send"}
 
     r = await admin.get("/api/admin/tasks", params={"status": "failed"})
@@ -220,7 +220,7 @@ async def test_browse_tracking_caches(app, db):
     films = (await admin.get("/api/admin/cache/letterboxd-films?q=hea")).json()
     assert films["total"] == 1
     assert films["items"][0]["summary"] == "Heat (1995)"
-    assert films["items"][0]["workspace_count"] is None
+    assert films["items"][0]["set_count"] is None
 
     ranks = (await admin.get("/api/admin/cache/letterboxd-rankings")).json()
     by_key = {i["key"]: i for i in ranks["items"]}

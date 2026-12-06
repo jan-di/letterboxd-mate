@@ -1,4 +1,4 @@
-"""Letterboxd users of a workspace, see docs/spec/letterboxd-users.md and caching.md.
+"""Letterboxd users of a set, see docs/spec/letterboxd-users.md and caching.md.
 
 Callers own the transaction.
 """
@@ -17,10 +17,10 @@ from ..models import (
     Action,
     ActionLetterboxdUser,
     ChannelLetterboxdUser,
+    FilmSet,
     LetterboxdUser,
-    Workspace,
-    WorkspaceChannel,
-    WorkspaceLetterboxdUser,
+    SetChannel,
+    SetLetterboxdUser,
 )
 
 PROFILE_TTL = timedelta(days=7)
@@ -136,54 +136,52 @@ async def search(client: LetterboxdClient, query: str) -> list[MemberSummary]:
     return await client.search_members(query[:100])
 
 
-# --- workspace links ---------------------------------------------------------------------
+# --- set links ---------------------------------------------------------------------
 
 
-async def list_users(db: AsyncSession, workspace: Workspace) -> list[LetterboxdUser]:
+async def list_users(db: AsyncSession, set: FilmSet) -> list[LetterboxdUser]:
     rows = await db.scalars(
         select(LetterboxdUser)
-        .join(WorkspaceLetterboxdUser, WorkspaceLetterboxdUser.letterboxd_id == LetterboxdUser.id)
-        .where(WorkspaceLetterboxdUser.workspace_id == workspace.id)
-        .order_by(WorkspaceLetterboxdUser.created_at, LetterboxdUser.username)
+        .join(SetLetterboxdUser, SetLetterboxdUser.letterboxd_id == LetterboxdUser.id)
+        .where(SetLetterboxdUser.set_id == set.id)
+        .order_by(SetLetterboxdUser.created_at, LetterboxdUser.username)
     )
     return list(rows)
 
 
 async def add_user(
-    db: AsyncSession, client: LetterboxdClient, workspace: Workspace, lid: str
+    db: AsyncSession, client: LetterboxdClient, set: FilmSet, lid: str
 ) -> LetterboxdUser:
     profile = await get_profile(db, client, lid)
-    link = insert(WorkspaceLetterboxdUser).values(workspace_id=workspace.id, letterboxd_id=lid)
+    link = insert(SetLetterboxdUser).values(set_id=set.id, letterboxd_id=lid)
     result = await db.execute(link.on_conflict_do_nothing())
     if result.rowcount == 0:
-        raise AlreadyAdded("That Letterboxd user is already in this workspace.")
+        raise AlreadyAdded("That Letterboxd user is already in this set.")
     return profile
 
 
-async def remove_user(db: AsyncSession, workspace: Workspace, lid: str) -> None:
-    """Also removes the user from every action's selection of this workspace; a selection left
+async def remove_user(db: AsyncSession, set: FilmSet, lid: str) -> None:
+    """Also removes the user from every action's selection of this set; a selection left
     empty stays (the action then has no users, docs/spec/actions.md)."""
     result = await db.execute(
-        delete(WorkspaceLetterboxdUser).where(
-            WorkspaceLetterboxdUser.workspace_id == workspace.id,
-            WorkspaceLetterboxdUser.letterboxd_id == lid,
+        delete(SetLetterboxdUser).where(
+            SetLetterboxdUser.set_id == set.id,
+            SetLetterboxdUser.letterboxd_id == lid,
         )
     )
     if result.rowcount == 0:
-        raise NotFound("That Letterboxd user is not in this workspace.")
+        raise NotFound("That Letterboxd user is not in this set.")
     await db.execute(
         delete(ChannelLetterboxdUser).where(
             ChannelLetterboxdUser.letterboxd_id == lid,
             ChannelLetterboxdUser.channel_id.in_(
-                select(WorkspaceChannel.id).where(WorkspaceChannel.workspace_id == workspace.id)
+                select(SetChannel.id).where(SetChannel.set_id == set.id)
             ),
         )
     )
     await db.execute(
         delete(ActionLetterboxdUser).where(
             ActionLetterboxdUser.letterboxd_id == lid,
-            ActionLetterboxdUser.action_id.in_(
-                select(Action.id).where(Action.workspace_id == workspace.id)
-            ),
+            ActionLetterboxdUser.action_id.in_(select(Action.id).where(Action.set_id == set.id)),
         )
     )

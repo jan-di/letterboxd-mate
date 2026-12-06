@@ -17,7 +17,7 @@ from .api import (
     routes_channels,
     routes_letterboxd_users,
     routes_messages,
-    routes_workspaces,
+    routes_sets,
 )
 from .api.ratelimit import AttemptLimiter
 from .api.schemas import HealthOut
@@ -126,7 +126,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app.include_router(routes_admin.router)
     app.include_router(routes_auth.router)
-    app.include_router(routes_workspaces.router)
+    app.include_router(routes_sets.router)
     app.include_router(routes_letterboxd_users.router)
     app.include_router(routes_actions.router)
     app.include_router(routes_channels.router)

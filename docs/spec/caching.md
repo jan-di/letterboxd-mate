@@ -27,7 +27,7 @@ need hot data.
   the failure logged; actions must not fail just because a cache refresh failed, unless fresh data is
   strictly required.
 - **Identity**: cached records are keyed by the remote id (for Letterboxd the Letterboxd id), so they
-  are shared across Workspaces. Cached data is not owned by a Workspace.
+  are shared across Sets. Cached data is not owned by a Set.
 - **TTLs defined so far**:
   - Letterboxd member profile (display snapshot: username, display name, avatar URL): **7 days**.
   - Kinoheld cinema (venue data: name, address, coordinates): **30 days**. Stored when a cinema is
@@ -57,8 +57,8 @@ need hot data.
 ## Shared fetching
 
 Cached data is global (see *Identity*), and so are the requests. Several actions, in the same or in
-different Workspaces, may need the same remote data: three Workspaces following the same list
-need its ranking once, not three times; two Workspaces tracking the same Letterboxd user on the
+different Sets, may need the same remote data: three Sets following the same list
+need its ranking once, not three times; two Sets tracking the same Letterboxd user on the
 same list ask once for that user's next unwatched film.
 
 For data that must not be served from an old cache (a list's version, the next unwatched film)

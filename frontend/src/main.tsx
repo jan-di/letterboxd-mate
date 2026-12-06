@@ -24,8 +24,8 @@ import Home from "./pages/Home";
 import Login from "./pages/Login";
 import Profile from "./pages/Profile";
 import Register from "./pages/Register";
-import WorkspacePage from "./pages/Workspace";
-import WorkspaceSettings from "./pages/WorkspaceSettings";
+import SetPage from "./pages/Set";
+import SetSettings from "./pages/SetSettings";
 import "./style.css";
 
 function RequireAuth({ children, admin }: { children: React.ReactNode; admin?: boolean }) {
@@ -100,8 +100,8 @@ const router = createBrowserRouter(
       >
         <Route path="/" element={<Home />} />
         <Route path="/profile" element={<Profile />} />
-        <Route path="/workspaces/:id" element={<WorkspacePage />} />
-        <Route path="/workspaces/:id/settings" element={<WorkspaceSettings />} />
+        <Route path="/sets/:id" element={<SetPage />} />
+        <Route path="/sets/:id/settings" element={<SetSettings />} />
       </Route>
       <Route
         path="/admin"

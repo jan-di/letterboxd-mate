@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Workspaces are now called **Sets** (UI, API under `/api/sets`, database, Telegram messages, specs). Existing data is
+  migrated automatically.
+
 ### Added
 
 - OIDC single sign-on as a second login method, configurable via `MATE_OIDC_*`. Password login and OIDC can be enabled

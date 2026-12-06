@@ -16,12 +16,12 @@ type Origin = { name: string; latitude: number; longitude: number };
  * created, and `selected` marks the cinemas that already have an action.
  */
 export default function CinemaSelector({
-  workspaceId,
+  setId,
   selected,
   onAdd,
   onClose,
 }: {
-  workspaceId: string;
+  setId: string;
   selected: Set<string>;
   onAdd: (c: Cinema) => Promise<string>; // an error message, or "" if the action was created
   onClose: () => void;
@@ -61,16 +61,16 @@ export default function CinemaSelector({
       setError("");
       const named = text.length >= MIN_CHARS ? text : "";
       const nameSearch = named
-        ? api.searchCinemas(workspaceId, { q: named })
+        ? api.searchCinemas(setId, { q: named })
         : Promise.resolve([] as Cinema[]);
       const nearSearch = (async () => {
         let origin: Origin | null = here;
         if (!origin && named) {
-          const place = (await api.searchPlaces(workspaceId, named))[0];
+          const place = (await api.searchPlaces(setId, named))[0];
           if (place) origin = place;
         }
         if (!origin) return null;
-        const cinemas = await api.searchCinemas(workspaceId, { place: origin, radiusKm: radius });
+        const cinemas = await api.searchCinemas(setId, { place: origin, radiusKm: radius });
         return { place: origin.name, cinemas };
       })();
       const [a, b] = await Promise.allSettled([nameSearch, nearSearch]);
@@ -86,7 +86,7 @@ export default function CinemaSelector({
       clearTimeout(timer);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [workspaceId, text, here, radius, searchable]);
+  }, [setId, text, here, radius, searchable]);
 
   function useMyLocation() {
     setError("");

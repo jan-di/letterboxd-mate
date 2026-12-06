@@ -1,8 +1,8 @@
 # Admin area
 
 App users with the **admin** flag (`users.is_admin`, set via `mate user create --admin`) get an admin
-area in the web UI. Admin is an app-wide flag, independent of [Workspace roles](workspace.md#roles):
-it grants **no** access to any Workspace and its configuration.
+area in the web UI. Admin is an app-wide flag, independent of [Set roles](set.md#roles):
+it grants **no** access to any Set and its configuration.
 
 ## Access
 
@@ -15,8 +15,8 @@ it grants **no** access to any Workspace and its configuration.
 Admins can browse everything in the [cache](caching.md).
 
 - Strictly **read-only**: no editing, deleting or refreshing of cache entries.
-- Cached data is not owned by a Workspace, so it is shown without reference to Workspaces. For each
-  entry only the **number** of Workspaces using it is shown, never which ones.
+- Cached data is not owned by a Set, so it is shown without reference to Sets. For each
+  entry only the **number** of Sets using it is shown, never which ones.
 - One entry per **cache kind**. Every new cache kind (see caching.md) must be added to the browser in
   the same change that introduces it.
 - Per kind: total entry count and a paginated, searchable list of entries.
@@ -36,7 +36,7 @@ Kinds so far (the menu lists them in this order, grouped by service):
 | `letterboxd-unwatched` | Short-lived next unwatched film per user and source | source key, user id |
 
 The last five are shown as a generic table (key, summary, fetched, stale). The number of
-Workspaces is shown for rankings and next unwatched entries (actions using that source); it does
+Sets is shown for rankings and next unwatched entries (actions using that source); it does
 not apply to films.
 
 ## Tasks
@@ -44,7 +44,7 @@ not apply to films.
 Admins can browse the [task queue and its history](worker.md#tasks), read-only.
 
 - Strictly **read-only**: no retrying, cancelling or deleting of tasks.
-- Like the cache, tasks are shown **without reference to Workspaces** and without their payload; only
+- Like the cache, tasks are shown **without reference to Sets** and without their payload; only
   type, queue, status and timing are shown.
 - **Worker status** at the top: alive (with start time, last heartbeat and the task it is running
   now) or **not alive** (last heartbeat, or "never started"), see [heartbeat](worker.md#heartbeat).

@@ -6,7 +6,7 @@ small web UI for configuration. Invite-only, 5–10 users total, so favour simpl
 
 ## Specs (binding)
 
-The product concept lives in `docs/spec/` (start with `docs/spec/README.md`): Workspaces, members and
+The product concept lives in `docs/spec/` (start with `docs/spec/README.md`): Sets, members and
 roles, Letterboxd users, channels, actions. These specs are **authoritative**.
 
 - Read the relevant spec before designing or changing business logic, models, API or UI.
@@ -14,7 +14,7 @@ roles, Letterboxd users, channels, actions. These specs are **authoritative**.
   and tell the user; never diverge silently.
 - Specs are written ahead of the code and may describe things not implemented yet. Parts marked
   *Placeholder* or *Open question* must be specified with the user before they are implemented.
-- Use the spec terminology (Workspace, Member, Channel, Action, ...) in code, API and UI.
+- Use the spec terminology (Set, Member, Channel, Action, ...) in code, API and UI.
 
 ## Stack
 

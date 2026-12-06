@@ -2,7 +2,7 @@
 
 import pytest
 from test_letterboxd_users_api import FakeLetterboxd, member
-from test_workspaces_api import add_member, login, make_workspace
+from test_sets_api import add_member, login, make_set
 
 
 @pytest.fixture
@@ -17,12 +17,12 @@ def fake(app):
 
 
 def base(ws, path=""):
-    return f"/api/workspaces/{ws['id']}{path}"
+    return f"/api/sets/{ws['id']}{path}"
 
 
 async def setup(app, db):
     alice = await login(app, db, "owner")
-    ws = await make_workspace(alice)
+    ws = await make_set(alice)
     for lid in ("A1", "B2"):
         r = await alice.post(base(ws, "/letterboxd-users"), json={"letterboxd_id": lid})
         assert r.status_code == 201, r.text
@@ -60,7 +60,7 @@ async def test_selection_is_validated(app, db, fake):
     alice, ws = await setup(app, db)
     a = (await alice.post(base(ws, "/actions"), json={"type": "activity"})).json()
     url = base(ws, f"/actions/{a['id']}")
-    for bad in ([], ["C3"], ["A1", "C3"], ["nope"], "A1"):  # C3 exists but is not in the workspace
+    for bad in ([], ["C3"], ["A1", "C3"], ["nope"], "A1"):  # C3 exists but is not in the set
         r = await alice.patch(url, json={"letterboxd_user_ids": bad})
         assert r.status_code == 422, bad
     assert (await alice.get(base(ws, "/actions"))).json()[0]["letterboxd_users"] is None
@@ -93,8 +93,8 @@ async def test_removing_a_user_updates_selections(app, db, fake):
     r = await alice.patch(base(ws, f"/actions/{one['id']}"), json={"letterboxd_user_ids": None})
     assert r.json()["letterboxd_users"] is None
 
-    # Another workspace's selection of the same user is untouched.
-    other = await make_workspace(alice, "Other")
+    # Another set's selection of the same user is untouched.
+    other = await make_set(alice, "Other")
     await alice.post(base(other, "/letterboxd-users"), json={"letterboxd_id": "B2"})
     o = (await alice.post(base(other, "/actions"), json={"type": "activity"})).json()
     await alice.patch(base(other, f"/actions/{o['id']}"), json={"letterboxd_user_ids": ["B2"]})

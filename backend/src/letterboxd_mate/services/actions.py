@@ -1,4 +1,4 @@
-"""Actions of a workspace and the Kinoheld cinema selector, see docs/spec/actions.md and
+"""Actions of a set and the Kinoheld cinema selector, see docs/spec/actions.md and
 caching.md. Callers own the transaction.
 """
 
@@ -23,11 +23,11 @@ from ..letterboxd import LetterboxdClient
 from ..models import (
     Action,
     ActionLetterboxdUser,
+    FilmSet,
     KinoheldCinema,
     LetterboxdList,
     LetterboxdUser,
-    Workspace,
-    WorkspaceLetterboxdUser,
+    SetLetterboxdUser,
 )
 from . import letterboxd_lists
 
@@ -250,7 +250,7 @@ async def users_of(
 
 
 async def set_users(db: AsyncSession, action: Action, ids: list[str] | None) -> None:
-    """Restrict the action to these users of its workspace, or to all of them with None."""
+    """Restrict the action to these users of its set, or to all of them with None."""
     if ids is None:
         action.users_restricted = False
         await db.execute(
@@ -260,16 +260,16 @@ async def set_users(db: AsyncSession, action: Action, ids: list[str] | None) -> 
     ids = list(dict.fromkeys(ids))
     if not ids:
         raise InvalidInput("Select at least one Letterboxd user, or use all of them.")
-    in_workspace = set(
+    in_set = set(
         await db.scalars(
-            select(WorkspaceLetterboxdUser.letterboxd_id).where(
-                WorkspaceLetterboxdUser.workspace_id == action.workspace_id,
-                WorkspaceLetterboxdUser.letterboxd_id.in_(ids),
+            select(SetLetterboxdUser.letterboxd_id).where(
+                SetLetterboxdUser.set_id == action.set_id,
+                SetLetterboxdUser.letterboxd_id.in_(ids),
             )
         )
     )
-    if any(i not in in_workspace for i in ids):
-        raise InvalidInput("That Letterboxd user is not in this workspace.")
+    if any(i not in in_set for i in ids):
+        raise InvalidInput("That Letterboxd user is not in this set.")
     action.users_restricted = True
     await db.execute(
         delete(ActionLetterboxdUser).where(
@@ -296,20 +296,16 @@ class Unset:
 UNSET = Unset()
 
 
-async def list_actions(db: AsyncSession, workspace: Workspace) -> list[Action]:
+async def list_actions(db: AsyncSession, set: FilmSet) -> list[Action]:
     return list(
         await db.scalars(
-            select(Action)
-            .where(Action.workspace_id == workspace.id)
-            .order_by(Action.created_at, Action.id)
+            select(Action).where(Action.set_id == set.id).order_by(Action.created_at, Action.id)
         )
     )
 
 
-async def get_action(db: AsyncSession, workspace: Workspace, action_id: uuid.UUID) -> Action:
-    action = await db.scalar(
-        select(Action).where(Action.id == action_id, Action.workspace_id == workspace.id)
-    )
+async def get_action(db: AsyncSession, set: FilmSet, action_id: uuid.UUID) -> Action:
+    action = await db.scalar(select(Action).where(Action.id == action_id, Action.set_id == set.id))
     if action is None:
         raise NotFound("No such action.")
     return action
@@ -317,7 +313,7 @@ async def get_action(db: AsyncSession, workspace: Workspace, action_id: uuid.UUI
 
 async def create_action(
     db: AsyncSession,
-    workspace: Workspace,
+    set: FilmSet,
     type_: str,
     *,
     cinema_id: str | None = None,
@@ -336,7 +332,7 @@ async def create_action(
             "A cinema program needs a cinema and a track list needs a list; "
             "other actions have neither."
         )
-    action = Action(workspace_id=workspace.id, type=type_, enabled=True)
+    action = Action(set_id=set.id, type=type_, enabled=True)
     # New actions start with all options (docs/spec/actions.md).
     if type_ == CINEMA_PROGRAM:
         assert cinema_id is not None and kinoheld is not None

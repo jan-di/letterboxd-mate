@@ -11,7 +11,7 @@ from typing import Any, Protocol
 from sqlalchemy import exists, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..models import ChannelLetterboxdUser, Message, WorkspaceChannel
+from ..models import ChannelLetterboxdUser, Message, SetChannel
 
 
 @dataclass(frozen=True)
@@ -29,15 +29,15 @@ class ChannelHandler(Protocol):
         """Convert the message and send it. Runs as a task, so it may be retried: it must be
         safe to call again after a failure."""
 
-    async def send_test(self, channel: Channel, workspace_name: str, url: str, ctx: Any) -> None:
+    async def send_test(self, channel: Channel, set_name: str, url: str, ctx: Any) -> None:
         """Send a short test message right away (not queued); raises if it cannot be sent. `url`:
-        the workspace's settings in the web app."""
+        the set's settings in the web app."""
 
 
 HANDLERS: dict[str, ChannelHandler] = {}
 
 
-def record_result(row: WorkspaceChannel, error: str | None) -> None:
+def record_result(row: SetChannel, error: str | None) -> None:
     """Remember how the latest attempt to send through a channel went (None: it worked)."""
     row.last_attempt_at = datetime.now(UTC)
     row.last_ok = error is None
@@ -45,20 +45,18 @@ def record_result(row: WorkspaceChannel, error: str | None) -> None:
 
 
 async def external_channels(
-    db: AsyncSession, workspace_id, letterboxd_id: str | None = None
+    db: AsyncSession, set_id, letterboxd_id: str | None = None
 ) -> list[Channel]:
-    """The external channels of a workspace that take a message about the Letterboxd user
+    """The external channels of a set that take a message about the Letterboxd user
     `letterboxd_id` (the app feed is implicit): enabled ones that are not restricted to other
     users. A message without a user only goes to unrestricted channels."""
-    stmt = select(WorkspaceChannel).where(
-        WorkspaceChannel.workspace_id == workspace_id, WorkspaceChannel.enabled
-    )
+    stmt = select(SetChannel).where(SetChannel.set_id == set_id, SetChannel.enabled)
     selected = exists().where(
-        ChannelLetterboxdUser.channel_id == WorkspaceChannel.id,
+        ChannelLetterboxdUser.channel_id == SetChannel.id,
         ChannelLetterboxdUser.letterboxd_id == letterboxd_id,
     )
-    stmt = stmt.where(~WorkspaceChannel.users_restricted | selected)
-    rows = await db.scalars(stmt.order_by(WorkspaceChannel.created_at, WorkspaceChannel.id))
+    stmt = stmt.where(~SetChannel.users_restricted | selected)
+    rows = await db.scalars(stmt.order_by(SetChannel.created_at, SetChannel.id))
     return [Channel(row.type, row.destination, row.language) for row in rows]
 
 

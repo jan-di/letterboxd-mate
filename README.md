@@ -12,11 +12,11 @@ letterboxd-mate combines [Letterboxd](https://letterboxd.com) with cinema data f
 [Kinoheld](https://www.kinoheld.de) and notifies you through Telegram. A small web UI is used to
 configure it.
 
-- **Workspaces** bundle everything that belongs together: members (Managers and Viewers), the
+- **Sets** bundle everything that belongs together: members (Managers and Viewers), the
   Letterboxd users being observed, channels and actions.
-- **Letterboxd users** are the accounts a Workspace keeps an eye on.
+- **Letterboxd users** are the accounts a Set keeps an eye on.
 - **Channels** are where messages go, e.g. a Telegram chat.
-- **Actions** are what a Workspace does, e.g. posting the cinema program for the films you care about.
+- **Actions** are what a Set does, e.g. posting the cinema program for the films you care about.
 
 It is invite-only and built for a handful of users, so it favours simplicity over scale. The full
 product concept is in [docs/spec/](docs/spec/README.md).

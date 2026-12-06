@@ -28,9 +28,9 @@ shows the username.
 | --- | --- | --- | --- |
 | Login / Register | `/login`, `/register` | anonymous | Offer the enabled [login methods](auth.md) (password form, OIDC button); registration via invite link only |
 | Profile | `/profile` | app user | Manage own login methods: password and OIDC connections, see [auth.md](auth.md#profile) |
-| Dashboard | `/` | app user | The Workspaces of the user, each with a preview of its feed; create a Workspace |
-| Workspace | `/workspaces/:id` | member | The Workspace's feed (the [app feed](channels.md#app-feed)) |
-| Workspace settings | `/workspaces/:id/settings` | member (Viewer: read-only) | Name, Letterboxd users, actions, channels, members |
+| Dashboard | `/` | app user | The Sets of the user, each with a preview of its feed; create a Set |
+| Set | `/sets/:id` | member | The Set's feed (the [app feed](channels.md#app-feed)) |
+| Set settings | `/sets/:id/settings` | member (Viewer: read-only) | Name, Letterboxd users, actions, channels, members |
 | Admin area | `/admin` | admin | See [Admin area](#admin-area) |
 
 ### Login redirect
@@ -42,15 +42,15 @@ the Dashboard).
 
 ### Dashboard
 
-- Shows every Workspace the user is a member of as a **card**: name, the user's role, and the latest
-  feed messages of that Workspace. A card opens the Workspace.
-- Offers creating a new Workspace. An empty state explains what a Workspace is.
+- Shows every Set the user is a member of as a **card**: name, the user's role, and the latest
+  feed messages of that Set. A card opens the Set.
+- Offers creating a new Set. An empty state explains what a Set is.
 - Feed entries are rendered per [message type](channels.md#message-types); without messages the
   feed shows an empty state. The Dashboard card shows the latest 3 messages.
 
-### Workspace and settings
+### Set and settings
 
-- The Workspace screen shows the feed, newest first, 30 entries at a time with a "load more"
+- The Set screen shows the feed, newest first, 30 entries at a time with a "load more"
   button. A link/button leads to the settings.
 - **`next_unwatched` frame**: a line naming the Letterboxd user (avatar, display name) and the
   list (linked; for a dynamic list the order and limit, e.g. "Most popular, all time · top 100"),
@@ -71,16 +71,16 @@ the Dashboard).
   clicked.
 - Settings consist of sections, in this order: general (rename), Letterboxd users (with the add
   assistant, see [letterboxd-users.md](letterboxd-users.md)), **actions**, **channels**, members, and last the
-  danger zone (delete Workspace: Manager only).
+  danger zone (delete Set: Manager only).
 - Viewers see the same sections without any controls that change something.
-- Destructive operations (delete Workspace, remove member) ask for confirmation.
+- Destructive operations (delete Set, remove member) ask for confirmation.
 
 ### Editing and unsaved changes
 
 Settings are edited as a **draft** and saved together, instead of every field having its own
 save button.
 
-- Editable fields (Workspace name, member roles, and everything inside an action block: enabled,
+- Editable fields (Set name, member roles, and everything inside an action block: enabled,
   compare with, activity types, ...) change only the draft. The page is then **dirty**.
 - While dirty, a bar sticks to the bottom of the screen with two buttons: **Save changes**
   (persists all drafts of the page) and **Reset changes** (throws them all away).
@@ -90,11 +90,11 @@ save button.
   prompt, and navigating inside the app (links, back button, logging out) asks for confirmation.
 - Discrete operations stay **immediate** because they have their own dialog or confirmation: adding
   or removing a member, adding or removing a Letterboxd user, adding or deleting an action, and
-  deleting the Workspace.
+  deleting the Set.
 
 ### Actions as building blocks
 
-- The actions of a Workspace are shown as **blocks stacked vertically**, one block per action
+- The actions of a Set are shown as **blocks stacked vertically**, one block per action
   instance (see [actions.md](actions.md)).
 - A block is **collapsed by default** and shows: action type, its derived **title** (see
   [actions.md](actions.md)), a short summary and a state tag (Disabled, or OK / Failed from the action's [last run](actions.md#status); "Enabled" while it has not run). The expanded block shows the time and error of the last run. Expanding a block
@@ -108,7 +108,7 @@ save button.
   but not change anything.
 - **Basic controls**, the same in every block, in one row (wrapping on narrow screens): the
   **enabled** switch and the **Users** control, a dropdown with "All" (default) and
-  "Selected". With "Selected" a Manager ticks users from the Workspace's Letterboxd
+  "Selected". With "Selected" a Manager ticks users from the Set's Letterboxd
   users below the row. A Manager cannot untick the last one (to go back to all, switch the
   dropdown); a selection that became empty by removing users stays empty until changed. A
   restricted block shows the selected users in its header as overlapping profile pictures (at
@@ -133,7 +133,7 @@ save button.
 
 ### Channels
 
-- Below the actions, a section lists the Workspace's **external channels** (the feed is not
+- Below the actions, a section lists the Set's **external channels** (the feed is not
   listed) as **expandable blocks like the actions** (collapsed by default, accordion, same look):
   the header shows the type, the title (chat name), the chat type and a state tag ("Disabled", or OK, failed, none yet from the channel's
   [last send attempt](channels.md#test-message)) and, if restricted, the selected users as
@@ -161,7 +161,7 @@ save button.
   with a clearly different marker (so it is obvious one is in the admin area), and a button to go
   back to the app.
 - Entered only through an explicit **button in the header**, shown to admins only. It is not part of
-  the regular navigation of Workspaces.
+  the regular navigation of Sets.
 - Content: see [admin.md](admin.md).
 - **Navigation is a menu, not part of the header** (the header is too narrow for it): a sidebar on
   wide screens (from 860 px), on narrow screens a button showing the current section that unfolds

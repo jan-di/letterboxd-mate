@@ -29,7 +29,7 @@ async def record_run(db: AsyncSession, action: Action, error: str | None) -> Non
         dynamic = action.type == TRACK_DYNAMIC_LIST
         await messages.publish(
             db,
-            action.workspace_id,
+            action.set_id,
             action.id,
             ActionFailed(
                 action_type=action.type,

@@ -1,4 +1,4 @@
-"""External channels of a workspace and Telegram pairing (docs/spec/channels.md).
+"""External channels of a set and Telegram pairing (docs/spec/channels.md).
 Callers own the transaction."""
 
 import logging
@@ -17,11 +17,11 @@ from ..messaging import telegram_format as fmt
 from ..messaging.telegram_handler import TelegramHandler, describe
 from ..models import (
     ChannelLetterboxdUser,
+    FilmSet,
     LetterboxdUser,
+    SetChannel,
+    SetLetterboxdUser,
     TelegramPairing,
-    Workspace,
-    WorkspaceChannel,
-    WorkspaceLetterboxdUser,
 )
 from ..security import hash_token, new_token
 
@@ -46,21 +46,19 @@ class InvalidInput(ChannelError):
     pass
 
 
-async def list_channels(db: AsyncSession, workspace: Workspace) -> list[WorkspaceChannel]:
+async def list_channels(db: AsyncSession, set: FilmSet) -> list[SetChannel]:
     return list(
         await db.scalars(
-            select(WorkspaceChannel)
-            .where(WorkspaceChannel.workspace_id == workspace.id)
-            .order_by(WorkspaceChannel.created_at, WorkspaceChannel.id)
+            select(SetChannel)
+            .where(SetChannel.set_id == set.id)
+            .order_by(SetChannel.created_at, SetChannel.id)
         )
     )
 
 
-async def get_channel(
-    db: AsyncSession, workspace: Workspace, channel_id: uuid.UUID
-) -> WorkspaceChannel:
-    channel = await db.get(WorkspaceChannel, channel_id)
-    if channel is None or channel.workspace_id != workspace.id:
+async def get_channel(db: AsyncSession, set: FilmSet, channel_id: uuid.UUID) -> SetChannel:
+    channel = await db.get(SetChannel, channel_id)
+    if channel is None or channel.set_id != set.id:
         raise NotFound("Channel not found.")
     return channel
 
@@ -73,7 +71,7 @@ UNSET = Unset()
 
 
 async def users_of(
-    db: AsyncSession, channels: list[WorkspaceChannel]
+    db: AsyncSession, channels: list[SetChannel]
 ) -> dict[uuid.UUID, list[LetterboxdUser]]:
     """The Letterboxd users restricted channels are restricted to (possibly none). Channels that
     use all users are absent."""
@@ -93,13 +91,13 @@ async def users_of(
 
 async def update_channel(
     db: AsyncSession,
-    channel: WorkspaceChannel,
+    channel: SetChannel,
     *,
     enabled: bool | None = None,
     language: str | None = None,
     letterboxd_user_ids: list[str] | None | Unset = UNSET,
 ) -> None:
-    """`letterboxd_user_ids`: a list restricts the channel to those users of its workspace,
+    """`letterboxd_user_ids`: a list restricts the channel to those users of its set,
     None uses all of them again, UNSET leaves it as it is. `language`: only for channel types
     that offer it."""
     if enabled is not None:
@@ -113,7 +111,7 @@ async def update_channel(
     await db.flush()
 
 
-async def _set_users(db: AsyncSession, channel: WorkspaceChannel, ids: list[str] | None) -> None:
+async def _set_users(db: AsyncSession, channel: SetChannel, ids: list[str] | None) -> None:
     if ids is None:
         channel.users_restricted = False
         await db.execute(
@@ -123,16 +121,16 @@ async def _set_users(db: AsyncSession, channel: WorkspaceChannel, ids: list[str]
     ids = list(dict.fromkeys(ids))
     if not ids:
         raise InvalidInput("Select at least one Letterboxd user, or use all of them.")
-    in_workspace = set(
+    in_set = set(
         await db.scalars(
-            select(WorkspaceLetterboxdUser.letterboxd_id).where(
-                WorkspaceLetterboxdUser.workspace_id == channel.workspace_id,
-                WorkspaceLetterboxdUser.letterboxd_id.in_(ids),
+            select(SetLetterboxdUser.letterboxd_id).where(
+                SetLetterboxdUser.set_id == channel.set_id,
+                SetLetterboxdUser.letterboxd_id.in_(ids),
             )
         )
     )
-    if any(i not in in_workspace for i in ids):
-        raise InvalidInput("That Letterboxd user is not in this workspace.")
+    if any(i not in in_set for i in ids):
+        raise InvalidInput("That Letterboxd user is not in this set.")
     channel.users_restricted = True
     await db.execute(
         delete(ChannelLetterboxdUser).where(
@@ -152,24 +150,24 @@ async def _set_users(db: AsyncSession, channel: WorkspaceChannel, ids: list[str]
             db.add(ChannelLetterboxdUser(channel_id=channel.id, letterboxd_id=i))
 
 
-async def delete_channel(db: AsyncSession, channel: WorkspaceChannel) -> None:
+async def delete_channel(db: AsyncSession, channel: SetChannel) -> None:
     await db.delete(channel)
     await db.flush()
 
 
-def workspace_url(settings: Any, workspace_id: uuid.UUID) -> str:
-    """Where a workspace is managed in the web app."""
-    return f"{settings.public_url.rstrip('/')}/workspaces/{workspace_id}/settings"
+def set_url(settings: Any, set_id: uuid.UUID) -> str:
+    """Where a set is managed in the web app."""
+    return f"{settings.public_url.rstrip('/')}/sets/{set_id}/settings"
 
 
-async def send_test(channel: WorkspaceChannel, workspace: Workspace, ctx: Any) -> None:
+async def send_test(channel: SetChannel, set: FilmSet, ctx: Any) -> None:
     """Send the channel's test message right now. Raises whatever the handler raises."""
     handler = messaging.HANDLERS[channel.type]
     try:
         await handler.send_test(
             messaging.Channel(channel.type, channel.destination, channel.language),
-            workspace.name,
-            workspace_url(ctx.settings, workspace.id),
+            set.name,
+            set_url(ctx.settings, set.id),
             ctx,
         )
     except TelegramError as e:
@@ -181,15 +179,13 @@ async def send_test(channel: WorkspaceChannel, workspace: Workspace, ctx: Any) -
 # --- Telegram pairing -----------------------------------------------------------------------
 
 
-async def create_pairing(
-    db: AsyncSession, workspace: Workspace, chat: str
-) -> tuple[TelegramPairing, str]:
+async def create_pairing(db: AsyncSession, set: FilmSet, chat: str) -> tuple[TelegramPairing, str]:
     """Returns the pairing and its code; the code is not stored, only its hash."""
     await db.execute(delete(TelegramPairing).where(TelegramPairing.expires_at < _now()))
     code = new_token()
     pairing = TelegramPairing(
         id=uuid.uuid4(),
-        workspace_id=workspace.id,
+        set_id=set.id,
         code_hash=hash_token(code),
         chat=chat,
         expires_at=_now() + PAIRING_TTL,
@@ -200,11 +196,9 @@ async def create_pairing(
     return pairing, code
 
 
-async def get_pairing(
-    db: AsyncSession, workspace: Workspace, pairing_id: uuid.UUID
-) -> TelegramPairing:
+async def get_pairing(db: AsyncSession, set: FilmSet, pairing_id: uuid.UUID) -> TelegramPairing:
     pairing = await db.get(TelegramPairing, pairing_id)
-    if pairing is None or pairing.workspace_id != workspace.id:
+    if pairing is None or pairing.set_id != set.id:
         raise NotFound("Pairing not found.")
     return pairing
 
@@ -216,14 +210,14 @@ def _chat_title(chat: Chat) -> str:
 
 
 async def _connected_to(db: AsyncSession, chat_id: int, settings: Any) -> list[tuple[str, str]]:
-    """Name and settings URL of the workspaces a chat is connected to."""
+    """Name and settings URL of the sets a chat is connected to."""
     rows = await db.execute(
-        select(Workspace.name, Workspace.id)
-        .join(WorkspaceChannel, WorkspaceChannel.workspace_id == Workspace.id)
-        .where(WorkspaceChannel.type == "telegram", WorkspaceChannel.destination == str(chat_id))
-        .order_by(Workspace.name)
+        select(FilmSet.name, FilmSet.id)
+        .join(SetChannel, SetChannel.set_id == FilmSet.id)
+        .where(SetChannel.type == "telegram", SetChannel.destination == str(chat_id))
+        .order_by(FilmSet.name)
     )
-    return [(name, workspace_url(settings, wid)) for name, wid in rows]
+    return [(name, set_url(settings, wid)) for name, wid in rows]
 
 
 async def _reply(handler: TelegramHandler, chat_id: int, message, ctx: Any) -> None:
@@ -276,16 +270,16 @@ async def handle_update(
         )
         .with_for_update()
     )
-    workspace = await db.get(Workspace, pairing.workspace_id) if pairing else None
-    if pairing is None or workspace is None:
+    set = await db.get(FilmSet, pairing.set_id) if pairing else None
+    if pairing is None or set is None:
         if answers or command == "pair":
             await _reply(handler, chat.id, fmt.bad_code_message(lang), ctx)
         return
     channel = await db.scalar(
-        select(WorkspaceChannel).where(
-            WorkspaceChannel.workspace_id == workspace.id,
-            WorkspaceChannel.type == "telegram",
-            WorkspaceChannel.destination == str(chat.id),
+        select(SetChannel).where(
+            SetChannel.set_id == set.id,
+            SetChannel.type == "telegram",
+            SetChannel.destination == str(chat.id),
         )
     )
     # A new channel starts in the language of the person who connected it; pairing an existing
@@ -294,16 +288,14 @@ async def handle_update(
         lang = channel.language
     try:
         # The channel exists only if this works: it proves messages can be delivered.
-        await handler.send_connected(
-            chat.id, workspace.name, workspace_url(ctx.settings, workspace.id), lang, ctx
-        )
+        await handler.send_connected(chat.id, set.name, set_url(ctx.settings, set.id), lang, ctx)
     except TelegramError as e:
         pairing.error = describe(e)
         return
     if channel is None:
-        channel = WorkspaceChannel(
+        channel = SetChannel(
             id=uuid.uuid4(),
-            workspace_id=workspace.id,
+            set_id=set.id,
             type="telegram",
             destination=str(chat.id),
             language=lang,

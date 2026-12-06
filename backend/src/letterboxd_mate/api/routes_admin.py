@@ -74,7 +74,7 @@ async def cached_letterboxd_users(
                 avatar_url=u.avatar_url,
                 fetched_at=u.fetched_at,
                 stale=now - u.fetched_at >= kind.ttl,
-                workspace_count=n,
+                set_count=n,
             )
             for u, n in rows
         ],
@@ -106,7 +106,7 @@ async def cached_kinoheld_cinemas(
                 image_url=c.image_url,
                 fetched_at=c.fetched_at,
                 stale=now - c.fetched_at >= kind.ttl,
-                workspace_count=n,
+                set_count=n,
             )
             for c, n in rows
         ],
@@ -137,7 +137,7 @@ async def cached_letterboxd_lists(
                 film_count=x.film_count,
                 fetched_at=x.fetched_at,
                 stale=now - x.fetched_at >= kind.ttl,
-                workspace_count=n,
+                set_count=n,
             )
             for x, n in rows
         ],
@@ -149,7 +149,7 @@ async def _generic(kind_id: str, lister, db, q: str, limit: int, offset: int) ->
     return CachedEntriesOut(
         total=total,
         items=[
-            CachedEntryOut(key=k, summary=s, fetched_at=f, stale=stale, workspace_count=n)
+            CachedEntryOut(key=k, summary=s, fetched_at=f, stale=stale, set_count=n)
             for k, s, f, stale, n in rows
         ],
     )

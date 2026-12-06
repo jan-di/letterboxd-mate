@@ -95,24 +95,24 @@ class Invite(Base):
     )
 
 
-class Workspace(Base):
-    """Central entity, see docs/spec/workspace.md. Owns everything configured inside it."""
+class FilmSet(Base):
+    """Central entity, see docs/spec/set.md. Owns everything configured inside it."""
 
-    __tablename__ = "workspaces"
+    __tablename__ = "sets"
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     name: Mapped[str] = mapped_column(String(80))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
-class WorkspaceMember(Base):
-    """An app user's role in a workspace. Roles: see `services.workspaces.Role`."""
+class SetMember(Base):
+    """An app user's role in a set. Roles: see `services.sets.Role`."""
 
-    __tablename__ = "workspace_members"
+    __tablename__ = "set_members"
     __table_args__ = (CheckConstraint("role IN ('manager', 'viewer')", name="ck_member_role"),)
 
-    workspace_id: Mapped[uuid.UUID] = mapped_column(
-        ForeignKey("workspaces.id", ondelete="CASCADE"), primary_key=True
+    set_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("sets.id", ondelete="CASCADE"), primary_key=True
     )
     user_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("users.id", ondelete="CASCADE"), primary_key=True, index=True
@@ -123,7 +123,7 @@ class WorkspaceMember(Base):
 
 class LetterboxdUser(Base):
     """Cached profile snapshot of a Letterboxd member, keyed by Letterboxd id and shared across
-    workspaces (docs/spec/caching.md). Not owned by any workspace."""
+    sets (docs/spec/caching.md). Not owned by any set."""
 
     __tablename__ = "letterboxd_users"
 
@@ -134,13 +134,13 @@ class LetterboxdUser(Base):
     fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
-class WorkspaceLetterboxdUser(Base):
-    """A Letterboxd user observed by a workspace (docs/spec/letterboxd-users.md)."""
+class SetLetterboxdUser(Base):
+    """A Letterboxd user observed by a set (docs/spec/letterboxd-users.md)."""
 
-    __tablename__ = "workspace_letterboxd_users"
+    __tablename__ = "set_letterboxd_users"
 
-    workspace_id: Mapped[uuid.UUID] = mapped_column(
-        ForeignKey("workspaces.id", ondelete="CASCADE"), primary_key=True
+    set_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("sets.id", ondelete="CASCADE"), primary_key=True
     )
     letterboxd_id: Mapped[str] = mapped_column(
         ForeignKey("letterboxd_users.id", ondelete="RESTRICT"), primary_key=True, index=True
@@ -150,7 +150,7 @@ class WorkspaceLetterboxdUser(Base):
 
 class KinoheldCinema(Base):
     """Cached venue snapshot of a Kinoheld cinema, keyed by Kinoheld id and shared across
-    workspaces (docs/spec/caching.md). Not owned by any workspace."""
+    sets (docs/spec/caching.md). Not owned by any set."""
 
     __tablename__ = "kinoheld_cinemas"
 
@@ -167,7 +167,7 @@ class KinoheldCinema(Base):
 
 class LetterboxdList(Base):
     """Cached snapshot of a Letterboxd list, keyed by Letterboxd id and shared across
-    workspaces (docs/spec/caching.md). Not owned by any workspace."""
+    sets (docs/spec/caching.md). Not owned by any set."""
 
     __tablename__ = "letterboxd_lists"
 
@@ -182,7 +182,7 @@ class LetterboxdList(Base):
 
 
 class LetterboxdFilm(Base):
-    """Cached film details, keyed by Letterboxd id and shared across workspaces."""
+    """Cached film details, keyed by Letterboxd id and shared across sets."""
 
     __tablename__ = "letterboxd_films"
 
@@ -197,7 +197,7 @@ class LetterboxdFilm(Base):
 
 class LetterboxdRanking(Base):
     """Cached ordered film ids of a source (a list, or a dynamic list's order and limit),
-    shared across workspaces (docs/spec/caching.md).
+    shared across sets (docs/spec/caching.md).
     `key`: `list:<id>` or `films:<sort>:<limit>`."""
 
     __tablename__ = "letterboxd_rankings"
@@ -221,7 +221,7 @@ class LetterboxdUnwatched(Base):
 
 
 class LetterboxdFilmStats(Base):
-    """Cached film statistics, keyed by Letterboxd id and shared across workspaces."""
+    """Cached film statistics, keyed by Letterboxd id and shared across sets."""
 
     __tablename__ = "letterboxd_film_stats"
 
@@ -236,7 +236,7 @@ class LetterboxdFilmStats(Base):
 
 class LetterboxdActivity(Base):
     """A cached item of a member's own activity (docs/spec/caching.md), shared across
-    workspaces. `type` is our activity type id (services.actions.ACTIVITY_TYPES); `data` is
+    sets. `type` is our activity type id (services.actions.ACTIVITY_TYPES); `data` is
     `services.activity_cache.ActivityData`."""
 
     __tablename__ = "letterboxd_activity"
@@ -281,12 +281,12 @@ class Message(Base):
 
     __tablename__ = "messages"
     __table_args__ = (
-        Index("ix_messages_feed", "workspace_id", "created_at", "id"),
+        Index("ix_messages_feed", "set_id", "created_at", "id"),
         Index("ix_messages_created", "created_at"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    workspace_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("workspaces.id", ondelete="CASCADE"))
+    set_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("sets.id", ondelete="CASCADE"))
     action_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("actions.id", ondelete="SET NULL"), default=None
     )
@@ -296,19 +296,17 @@ class Message(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
-class WorkspaceChannel(Base):
-    """An external channel of a workspace (docs/spec/channels.md). The app feed is implicit."""
+class SetChannel(Base):
+    """An external channel of a set (docs/spec/channels.md). The app feed is implicit."""
 
     __tablename__ = "channels"
     __table_args__ = (
         CheckConstraint("type IN ('telegram')", name="ck_channel_type"),
-        UniqueConstraint("workspace_id", "type", "destination", name="uq_channel_destination"),
+        UniqueConstraint("set_id", "type", "destination", name="uq_channel_destination"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    workspace_id: Mapped[uuid.UUID] = mapped_column(
-        ForeignKey("workspaces.id", ondelete="CASCADE"), index=True
-    )
+    set_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("sets.id", ondelete="CASCADE"), index=True)
     type: Mapped[str] = mapped_column(String(16))
     # Telegram: the chat id.
     destination: Mapped[str] = mapped_column(String(64))
@@ -343,15 +341,13 @@ class ChannelLetterboxdUser(Base):
 
 
 class TelegramPairing(Base):
-    """A single-use code with which a Telegram chat is connected to a workspace
+    """A single-use code with which a Telegram chat is connected to a set
     (docs/spec/channels.md#pairing-adding-a-channel). Only the SHA-256 of the code is stored."""
 
     __tablename__ = "telegram_pairings"
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    workspace_id: Mapped[uuid.UUID] = mapped_column(
-        ForeignKey("workspaces.id", ondelete="CASCADE"), index=True
-    )
+    set_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("sets.id", ondelete="CASCADE"), index=True)
     code_hash: Mapped[str] = mapped_column(String(64), unique=True)
     chat: Mapped[str] = mapped_column(String(8))  # what the manager chose: `private` or `group`
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
@@ -365,7 +361,7 @@ class TelegramPairing(Base):
 
 
 class Action(Base):
-    """An instance of a predefined action type in a workspace (docs/spec/actions.md).
+    """An instance of a predefined action type in a set (docs/spec/actions.md).
 
     The type-specific settings are nullable columns; the service sets exactly the ones that
     belong to the type (see `services.actions`).
@@ -403,9 +399,7 @@ class Action(Base):
     )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    workspace_id: Mapped[uuid.UUID] = mapped_column(
-        ForeignKey("workspaces.id", ondelete="CASCADE"), index=True
-    )
+    set_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("sets.id", ondelete="CASCADE"), index=True)
     type: Mapped[str] = mapped_column(String(32))
     enabled: Mapped[bool] = mapped_column(Boolean, default=True)
     # `cinema_program`: the cinema (identifying, required, never changed).

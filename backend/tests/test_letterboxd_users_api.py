@@ -1,5 +1,5 @@
 import pytest
-from test_workspaces_api import add_member, login, make_workspace
+from test_sets_api import add_member, login, make_set
 
 from letterboxd_mate.letterboxd import MemberSummary, NotFound, RateLimited, Unavailable
 from letterboxd_mate.services.letterboxd_users import parse_profile_url
@@ -54,7 +54,7 @@ def fake(app):
 
 
 def url(ws, path=""):
-    return f"/api/workspaces/{ws['id']}/letterboxd-users{path}"
+    return f"/api/sets/{ws['id']}/letterboxd-users{path}"
 
 
 def test_parse_profile_url():
@@ -79,7 +79,7 @@ def test_parse_profile_url():
 
 async def test_add_list_remove_and_cache(app, db, fake):
     alice = await login(app, db, "alice")
-    ws = await make_workspace(alice)
+    ws = await make_set(alice)
     assert (await alice.get(url(ws))).json() == []
 
     r = await alice.post(url(ws), json={"letterboxd_id": "3LcTz"})
@@ -92,10 +92,10 @@ async def test_add_list_remove_and_cache(app, db, fake):
     }
     assert (await alice.get(url(ws))).json() == [r.json()]
 
-    # duplicate within a workspace
+    # duplicate within a set
     assert (await alice.post(url(ws), json={"letterboxd_id": "3LcTz"})).status_code == 409
-    # the profile is cached: a second workspace does not refetch
-    ws2 = await make_workspace(alice, "Other")
+    # the profile is cached: a second set does not refetch
+    ws2 = await make_set(alice, "Other")
     assert (await alice.post(url(ws2), json={"letterboxd_id": "3LcTz"})).status_code == 201
     assert fake.calls.count(("get_member", "3LcTz")) == 1
 
@@ -113,7 +113,7 @@ async def test_stale_profile_is_refetched_and_falls_back(app, db, fake):
     from letterboxd_mate.models import LetterboxdUser
 
     alice = await login(app, db, "alice")
-    ws = await make_workspace(alice)
+    ws = await make_set(alice)
     await alice.post(url(ws), json={"letterboxd_id": "3LcTz"})
 
     old = datetime.now(UTC) - timedelta(days=8)
@@ -133,7 +133,7 @@ async def test_stale_profile_is_refetched_and_falls_back(app, db, fake):
 
 async def test_resolve_by_url(app, db, fake):
     alice = await login(app, db, "alice")
-    ws = await make_workspace(alice)
+    ws = await make_set(alice)
     for u in ("https://boxd.it/9ZzZz", "https://letterboxd.com/bob/"):
         r = await alice.post(url(ws, "/resolve"), json={"url": u})
         assert r.status_code == 200 and r.json()["username"] == "bob"
@@ -149,7 +149,7 @@ async def test_resolve_by_url(app, db, fake):
 
 async def test_search(app, db, fake):
     alice = await login(app, db, "alice")
-    ws = await make_workspace(alice)
+    ws = await make_set(alice)
     r = await alice.get(url(ws, "/search"), params={"q": "bo"})
     assert [m["username"] for m in r.json()] == ["bob"]
     assert (await alice.get(url(ws, "/search"), params={"q": "b"})).status_code == 422
@@ -162,7 +162,7 @@ async def test_search(app, db, fake):
 
 async def test_add_unknown_id(app, db, fake):
     alice = await login(app, db, "alice")
-    ws = await make_workspace(alice)
+    ws = await make_set(alice)
     assert (await alice.post(url(ws), json={"letterboxd_id": "nope"})).status_code == 404
     assert (await alice.post(url(ws), json={"letterboxd_id": "../x"})).status_code == 404
 
@@ -171,7 +171,7 @@ async def test_permissions(app, db, fake):
     alice = await login(app, db, "alice")
     bob = await login(app, db, "bob")
     carol = await login(app, db, "carol")
-    ws = await make_workspace(alice)
+    ws = await make_set(alice)
     await add_member(alice, ws, "bob", "viewer")
     await alice.post(url(ws), json={"letterboxd_id": "3LcTz"})
 
@@ -190,15 +190,15 @@ async def test_permissions(app, db, fake):
 async def test_not_configured(app, db):
     app.state.letterboxd = None
     alice = await login(app, db, "alice")
-    ws = await make_workspace(alice)
+    ws = await make_set(alice)
     assert (await alice.get(url(ws, "/search"), params={"q": "bo"})).status_code == 503
     assert (await alice.get(url(ws))).status_code == 200  # reading needs no API
 
 
-async def test_deleting_workspace_keeps_cache_but_drops_links(app, db, fake):
+async def test_deleting_set_keeps_cache_but_drops_links(app, db, fake):
     alice = await login(app, db, "alice")
-    ws = await make_workspace(alice)
+    ws = await make_set(alice)
     await alice.post(url(ws), json={"letterboxd_id": "3LcTz"})
-    assert (await alice.delete(f"/api/workspaces/{ws['id']}")).status_code == 204
-    ws2 = await make_workspace(alice)
+    assert (await alice.delete(f"/api/sets/{ws['id']}")).status_code == 204
+    ws2 = await make_set(alice)
     assert (await alice.get(url(ws2))).json() == []

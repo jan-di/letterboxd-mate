@@ -1,18 +1,18 @@
 # Letterboxd users
 
-A Workspace has a list of **Letterboxd users**: the Letterboxd accounts whose data (watchlist, diary,
-watched films, lists, ...) the Workspace's actions work with.
+A Set has a list of **Letterboxd users**: the Letterboxd accounts whose data (watchlist, diary,
+watched films, lists, ...) the Set's actions work with.
 
 ## Identity
 
 - A Letterboxd user is identified by its **unique Letterboxd id** (the stable id of the Letterboxd
   API, not the username, which can change). This id is what is stored in the database.
-- The same Letterboxd user may be added to any number of Workspaces.
-- Within one Workspace, a Letterboxd user appears at most once.
+- The same Letterboxd user may be added to any number of Sets.
+- Within one Set, a Letterboxd user appears at most once.
 - Besides the id, a display snapshot (username, display name, avatar) may be stored for the UI. It
   is cached data and may be refreshed; the id is authoritative. The snapshot is stored once per
-  Letterboxd user (shared across Workspaces, see [caching.md](caching.md)); the Workspace only
-  stores the link. Members of a Workspace can see the list; only Managers can add or remove.
+  Letterboxd user (shared across Sets, see [caching.md](caching.md)); the Set only
+  stores the link. Members of a Set can see the list; only Managers can add or remove.
 
 ## Adding a user (assistant)
 
@@ -37,7 +37,7 @@ In both cases the resolved user is shown (name, avatar) for confirmation before 
 
 ## Use by actions
 
-- By default, every action works with **all** Letterboxd users of the Workspace.
-- An action can optionally restrict itself to a **subset** of the Workspace's Letterboxd users
+- By default, every action works with **all** Letterboxd users of the Set.
+- An action can optionally restrict itself to a **subset** of the Set's Letterboxd users
   (see [actions.md](actions.md)).
-- Removing a Letterboxd user from a Workspace also removes it from every action's subset selection.
+- Removing a Letterboxd user from a Set also removes it from every action's subset selection.

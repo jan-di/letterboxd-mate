@@ -276,8 +276,8 @@ function MessageFrame({ message, n }: { message: FeedMessage; n: number }) {
   );
 }
 
-/** The app feed of a workspace: newest first, `pageSize` at a time, optionally with "load more". */
-export function Feed({ workspaceId, pageSize, paged }: { workspaceId: string; pageSize: number; paged?: boolean }) {
+/** The app feed of a set: newest first, `pageSize` at a time, optionally with "load more". */
+export function Feed({ setId, pageSize, paged }: { setId: string; pageSize: number; paged?: boolean }) {
   const { t } = useI18n();
   const [items, setItems] = useState<FeedMessage[] | null>(null);
   const [cursor, setCursor] = useState<string | null>(null);
@@ -286,14 +286,14 @@ export function Feed({ workspaceId, pageSize, paged }: { workspaceId: string; pa
   const load = useCallback(
     (before?: string | null) =>
       api
-        .feed(workspaceId, pageSize, before)
+        .feed(setId, pageSize, before)
         .then((page) => {
           setItems((old) => (before && old ? [...old, ...page.items] : page.items));
           setCursor(page.next_cursor);
           setError("");
         })
         .catch((e) => setError(e instanceof ApiError ? e.message : t("feed.loadError"))),
-    [workspaceId, pageSize, t],
+    [setId, pageSize, t],
   );
 
   useEffect(() => {

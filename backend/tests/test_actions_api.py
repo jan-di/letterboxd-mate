@@ -4,7 +4,7 @@ from types import SimpleNamespace
 import pytest
 from sqlalchemy import select
 from test_admin_api import admin_login
-from test_workspaces_api import add_member, login, make_workspace
+from test_sets_api import add_member, login, make_set
 
 from letterboxd_mate.kinoheld import Cinema, InvalidRequest, Place, RateLimited, Unavailable
 from letterboxd_mate.models import KinoheldCinema
@@ -66,7 +66,7 @@ def fake(app):
 
 
 def base(ws, path=""):
-    return f"/api/workspaces/{ws['id']}{path}"
+    return f"/api/sets/{ws['id']}{path}"
 
 
 async def make_action(c, ws, cinema_id="670"):
@@ -77,7 +77,7 @@ async def make_action(c, ws, cinema_id="670"):
 
 async def test_action_lifecycle(app, db, fake):
     alice = await login(app, db, "alice")
-    ws = await make_workspace(alice)
+    ws = await make_set(alice)
     assert (await alice.get(base(ws, "/actions"))).json() == []
 
     a = await make_action(alice, ws)
@@ -111,7 +111,7 @@ async def test_identifying_setting_is_required_and_fixed(app, db, fake):
     # Only has to exist: the requests fail before using it.
     app.state.letterboxd = SimpleNamespace(aclose=lambda: _done())
     alice = await login(app, db, "alice")
-    ws = await make_workspace(alice)
+    ws = await make_set(alice)
     post = lambda body: alice.post(base(ws, "/actions"), json=body)  # noqa: E731
     for bad, code in (
         ({"type": "nope"}, 422),
@@ -138,7 +138,7 @@ async def test_permissions_and_isolation(app, db, fake):
     alice = await login(app, db, "alice")
     bob = await login(app, db, "bob")
     carol = await login(app, db, "carol")
-    ws = await make_workspace(alice)
+    ws = await make_set(alice)
     assert (await add_member(alice, ws, "bob", "viewer")).status_code == 201
     a = await make_action(alice, ws)
 
@@ -155,8 +155,8 @@ async def test_permissions_and_isolation(app, db, fake):
     assert (await bob.get(base(ws, "/cinemas/places?q=ber"))).status_code == 403
     # Non-members learn nothing.
     assert (await carol.get(base(ws, "/actions"))).status_code == 404
-    # An action of another workspace is not reachable through this one.
-    ws2 = await make_workspace(carol, "Other")
+    # An action of another set is not reachable through this one.
+    ws2 = await make_set(carol, "Other")
     assert (
         await carol.patch(base(ws2, f"/actions/{a['id']}"), json={"enabled": False})
     ).status_code == 404
@@ -164,7 +164,7 @@ async def test_permissions_and_isolation(app, db, fake):
 
 async def test_cinema_search(app, db, fake):
     alice = await login(app, db, "alice")
-    ws = await make_workspace(alice)
+    ws = await make_set(alice)
 
     r = await alice.get(base(ws, "/cinemas/search?q=babylon"))
     assert r.status_code == 200
@@ -198,7 +198,7 @@ async def test_cinema_search(app, db, fake):
 
 async def test_upstream_errors(app, db, fake):
     alice = await login(app, db, "alice")
-    ws = await make_workspace(alice)
+    ws = await make_set(alice)
     for error, status in (
         (RateLimited(), 429),
         (Unavailable("down"), 502),
@@ -216,7 +216,7 @@ async def test_upstream_errors(app, db, fake):
 
 async def test_stale_cinema_is_refreshed_and_falls_back_when_kinoheld_is_down(app, db, fake):
     alice = await login(app, db, "alice")
-    ws = await make_workspace(alice)
+    ws = await make_set(alice)
     await make_action(alice, ws)
 
     old = await db.get(KinoheldCinema, "670")
@@ -239,23 +239,23 @@ async def test_stale_cinema_is_refreshed_and_falls_back_when_kinoheld_is_down(ap
     assert r.status_code == 201
 
 
-async def test_deleting_the_workspace_removes_actions(app, db, fake):
+async def test_deleting_the_set_removes_actions(app, db, fake):
     alice = await login(app, db, "alice")
-    ws = await make_workspace(alice)
+    ws = await make_set(alice)
     await make_action(alice, ws)
     assert (await alice.delete(base(ws))).status_code == 204
     from letterboxd_mate.models import Action
 
     assert (await db.scalars(select(Action))).first() is None
-    assert (await db.get(KinoheldCinema, "670")) is not None  # the cache outlives workspaces
+    assert (await db.get(KinoheldCinema, "670")) is not None  # the cache outlives sets
 
 
 async def test_admin_cache_browser_lists_cinemas(app, db, fake):
     alice = await login(app, db, "alice")
     bob = await login(app, db, "bob")
-    ws1, ws2 = await make_workspace(alice, "One"), await make_workspace(bob, "Two")
+    ws1, ws2 = await make_set(alice, "One"), await make_set(bob, "Two")
     await make_action(alice, ws1)
-    await make_action(alice, ws1)  # twice in one workspace still counts once
+    await make_action(alice, ws1)  # twice in one set still counts once
     await make_action(alice, ws1, "60")
     await make_action(bob, ws2)
 
@@ -267,7 +267,7 @@ async def test_admin_cache_browser_lists_cinemas(app, db, fake):
     r = await admin.get("/api/admin/cache/kinoheld-cinemas")
     items = {i["id"]: i for i in r.json()["items"]}
     assert r.json()["total"] == 2
-    assert items["670"]["workspace_count"] == 2 and items["60"]["workspace_count"] == 1
+    assert items["670"]["set_count"] == 2 and items["60"]["set_count"] == 1
     assert items["670"]["stale"] is False
     assert items["670"]["image_url"] == "https://img/670.png"
     assert (await admin.get("/api/admin/cache/kinoheld-cinemas?q=kino")).json()["total"] == 1
@@ -276,7 +276,7 @@ async def test_admin_cache_browser_lists_cinemas(app, db, fake):
 
 async def test_adding_a_cinema_refreshes_a_cached_copy_that_is_still_fresh(app, db, fake):
     alice = await login(app, db, "alice")
-    ws = await make_workspace(alice)
+    ws = await make_set(alice)
     await make_action(alice, ws)
     cached = await db.get(KinoheldCinema, "670")
     cached.image_url = None  # e.g. cached before pictures existed; fetched_at is still recent
@@ -316,7 +316,7 @@ def test_place_relevance_ranking():
 
 async def test_compare_with(app, db, fake):
     alice = await login(app, db, "alice")
-    ws = await make_workspace(alice)
+    ws = await make_set(alice)
     a = await make_action(alice, ws)
     url = base(ws, f"/actions/{a['id']}")
     r = await alice.patch(url, json={"compare_with": ["watchlist", "watchlist"]})

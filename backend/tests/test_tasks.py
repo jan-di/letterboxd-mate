@@ -5,7 +5,7 @@ import pytest
 from sqlalchemy import select, text
 
 from letterboxd_mate import worker as w
-from letterboxd_mate.models import Action, Task, Workspace
+from letterboxd_mate.models import Action, FilmSet, Task
 from letterboxd_mate.services import tasks as svc
 
 
@@ -164,12 +164,12 @@ async def test_scheduler_periodic_and_dedupe(worker, db, seen):
 
 
 async def test_scheduler_action_runs(worker, db, seen):
-    ws = Workspace(name="W")
+    ws = FilmSet(name="W")
     db.add(ws)
     await db.flush()
-    on = Action(workspace_id=ws.id, type="activity", activity_types=[])
-    off = Action(workspace_id=ws.id, type="activity", activity_types=[], enabled=False)
-    other = Action(workspace_id=ws.id, type="track_dynamic_list", sort="popularity", list_limit=5)
+    on = Action(set_id=ws.id, type="activity", activity_types=[])
+    off = Action(set_id=ws.id, type="activity", activity_types=[], enabled=False)
+    other = Action(set_id=ws.id, type="track_dynamic_list", sort="popularity", list_limit=5)
     db.add_all([on, off, other])
     await db.commit()
     on_id = str(on.id)

@@ -184,7 +184,7 @@ handler("action.track_dynamic_list.run")(_run_track)
 async def deliver_message(db: AsyncSession, task: Task, ctx: WorkerContext) -> None:
     """Hand a stored message to an external channel's handler."""
     message = await db.get(Message, uuid.UUID(task.payload["message_id"]))
-    if message is None:  # purged or its workspace was deleted: nothing to deliver
+    if message is None:  # purged or its set was deleted: nothing to deliver
         return
     kind = task.payload["kind"]
     channel_handler = channels.HANDLERS.get(kind)

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { api, ApiError, type LetterboxdUser, type Workspace } from "../api";
+import { api, ApiError, type LetterboxdUser, type FilmSet } from "../api";
 import { Plus } from "../components/icons";
 import { useBackdropClose } from "../components/useBackdropClose";
 import { useI18n } from "../i18n";
@@ -41,17 +41,17 @@ function UserLabel({ user }: { user: LetterboxdUser }) {
   );
 }
 
-/** The workspace's Letterboxd users, plus (for managers) the assistant to add one. */
+/** The set's Letterboxd users, plus (for managers) the assistant to add one. */
 export default function LetterboxdUsers({
-  workspace,
+  set,
   onChange,
 }: {
-  workspace: Workspace;
+  set: FilmSet;
   onChange?: () => void; // after a user was added or removed
 }) {
   const { t } = useI18n();
-  const id = workspace.id;
-  const manager = workspace.role === "manager";
+  const id = set.id;
+  const manager = set.role === "manager";
   const [users, setUsers] = useState<LetterboxdUser[]>([]);
   const [adding, setAdding] = useState(false);
   const [error, setError] = useState("");
@@ -100,7 +100,7 @@ export default function LetterboxdUsers({
       {error && <p className="error">{error}</p>}
       {adding && (
         <AddAssistant
-          workspaceId={id}
+          setId={id}
           existing={new Set(users.map((u) => u.id))}
           onDone={() => {
             setAdding(false);
@@ -116,11 +116,11 @@ export default function LetterboxdUsers({
 
 /** Modal: two ways to pick a user (link or name search); the pick is confirmed before adding. */
 function AddAssistant({
-  workspaceId,
+  setId,
   existing,
   onDone,
 }: {
-  workspaceId: string;
+  setId: string;
   existing: Set<string>;
   onDone: () => void;
 }) {
@@ -153,7 +153,7 @@ function AddAssistant({
     const timer = setTimeout(() => {
       setError("");
       api
-        .searchLetterboxdUsers(workspaceId, input.trim())
+        .searchLetterboxdUsers(setId, input.trim())
         .then((r) => current && setResults(r))
         .catch((e) => current && fail(e));
     }, 300);
@@ -161,7 +161,7 @@ function AddAssistant({
       current = false;
       clearTimeout(timer);
     };
-  }, [isLink, input, workspaceId]);
+  }, [isLink, input, setId]);
 
   async function resolve(e: FormEvent) {
     e.preventDefault();
@@ -169,7 +169,7 @@ function AddAssistant({
     setError("");
     setBusy(true);
     try {
-      setPicked(await api.resolveLetterboxdUser(workspaceId, input.trim()));
+      setPicked(await api.resolveLetterboxdUser(setId, input.trim()));
     } catch (err) {
       fail(err);
     } finally {
@@ -182,7 +182,7 @@ function AddAssistant({
     setError("");
     setBusy(true);
     try {
-      await api.addLetterboxdUser(workspaceId, picked.id);
+      await api.addLetterboxdUser(setId, picked.id);
       close();
     } catch (err) {
       fail(err);

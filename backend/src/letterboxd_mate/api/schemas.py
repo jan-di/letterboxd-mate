@@ -103,16 +103,16 @@ class OidcStartOut(Response):
     url: str  # where to send the browser
 
 
-# --- workspaces ------------------------------------------------------------------------
+# --- sets ------------------------------------------------------------------------
 
 RoleName = Literal["manager", "viewer"]
 
 
-class WorkspaceIn(Request):
+class SetIn(Request):
     name: str = Field(min_length=1, max_length=200)
 
 
-class WorkspaceOut(Response):
+class SetOut(Response):
     id: uuid.UUID
     name: str
     role: RoleName  # the requesting user's role
@@ -228,7 +228,7 @@ class ActionCreateIn(Request):
 class ActionUpdateIn(Request):
     """Fields left out stay unchanged. The cinema and the list cannot be changed.
 
-    `letterboxd_user_ids`: a list restricts the action to those users of the workspace, an
+    `letterboxd_user_ids`: a list restricts the action to those users of the set, an
     explicit `null` uses all of them again."""
 
     letterboxd_user_ids: list[str] | None = Field(default=None, min_length=1, max_length=500)
@@ -262,7 +262,7 @@ class CachedLetterboxdUserOut(Response):
     avatar_url: str | None
     fetched_at: datetime
     stale: bool  # older than its TTL
-    workspace_count: int  # number of workspaces using it (never which)
+    set_count: int  # number of sets using it (never which)
 
 
 class CachedLetterboxdUsersOut(Response):
@@ -279,7 +279,7 @@ class CachedKinoheldCinemaOut(Response):
     image_url: str | None
     fetched_at: datetime
     stale: bool  # older than its TTL
-    workspace_count: int  # number of workspaces using it (never which)
+    set_count: int  # number of sets using it (never which)
 
 
 class CachedKinoheldCinemasOut(Response):
@@ -295,7 +295,7 @@ class CachedLetterboxdListOut(Response):
     film_count: int
     fetched_at: datetime
     stale: bool  # older than its TTL
-    workspace_count: int  # number of workspaces using it (never which)
+    set_count: int  # number of sets using it (never which)
 
 
 class CachedLetterboxdListsOut(Response):
@@ -310,7 +310,7 @@ class CachedEntryOut(Response):
     summary: str
     fetched_at: datetime
     stale: bool  # older than its TTL
-    workspace_count: int | None  # number of workspaces using it (never which); None: n/a
+    set_count: int | None  # number of sets using it (never which); None: n/a
 
 
 class CachedEntriesOut(Response):
@@ -324,7 +324,7 @@ TaskStatus = Literal["pending", "running", "done", "failed"]
 
 
 class TaskOut(Response):
-    """No payload and no Workspace reference on purpose (docs/spec/admin.md)."""
+    """No payload and no Set reference on purpose (docs/spec/admin.md)."""
 
     id: uuid.UUID
     queue: str
@@ -392,7 +392,7 @@ class ChannelOut(Response):
 
 class ChannelUpdateIn(Request):
     """Fields left out stay unchanged. `letterboxd_user_ids`: a list restricts the channel to
-    those users of the workspace, an explicit `null` uses all of them again."""
+    those users of the set, an explicit `null` uses all of them again."""
 
     enabled: bool | None = None
     language: Literal["en", "de"] | None = None

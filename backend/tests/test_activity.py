@@ -8,7 +8,7 @@ from sqlalchemy import select, text
 from test_tracking import (
     FakeLetterboxd,
     add_list_action,
-    make_workspace,
+    make_set,
     messages_of,
 )
 
@@ -105,7 +105,7 @@ def lb() -> FakeActivityLetterboxd:
 async def add_activity_action(
     db, ws, types=("diary", "review", "watchlist", "like", "rating"), **kw
 ):
-    action = Action(workspace_id=ws.id, type="activity", activity_types=list(types), **kw)
+    action = Action(set_id=ws.id, type="activity", activity_types=list(types), **kw)
     db.add(action)
     await db.flush()
     return action
@@ -130,7 +130,7 @@ async def run(db, lb, action) -> int:
 
 
 async def test_first_run_is_only_a_baseline_then_new_activity_is_announced_oldest_first(db, lb):
-    ws = await make_workspace(db)
+    ws = await make_set(db)
     action = await add_activity_action(db, ws)
     lb.activity["U1"] = [like(0, "old")]
     await db.commit()
@@ -154,7 +154,7 @@ async def test_first_run_is_only_a_baseline_then_new_activity_is_announced_oldes
 
 
 async def test_only_selected_types_but_state_moves_over_all(db, lb):
-    ws = await make_workspace(db)
+    ws = await make_set(db)
     action = await add_activity_action(db, ws, types=("like",))
     lb.activity["U1"] = []
     await db.commit()
@@ -171,7 +171,7 @@ async def test_only_selected_types_but_state_moves_over_all(db, lb):
 
 
 async def test_diary_message_carries_the_log_details_and_statistics(db, lb):
-    ws = await make_workspace(db)
+    ws = await make_set(db)
     action = await add_activity_action(db, ws)
     lb.activity["U1"] = []
     await db.commit()
@@ -206,7 +206,7 @@ async def test_diary_message_carries_the_log_details_and_statistics(db, lb):
 
 
 async def test_rating_activity_has_its_stars(db, lb):
-    ws = await make_workspace(db)
+    ws = await make_set(db)
     action = await add_activity_action(db, ws)
     await db.commit()
     await run(db, lb, action)
@@ -217,7 +217,7 @@ async def test_rating_activity_has_its_stars(db, lb):
 
 
 async def test_message_is_written_without_statistics_if_they_fail(db, lb):
-    ws = await make_workspace(db)
+    ws = await make_set(db)
     action = await add_activity_action(db, ws)
     await db.commit()
     await run(db, lb, action)
@@ -228,8 +228,8 @@ async def test_message_is_written_without_statistics_if_they_fail(db, lb):
     assert "watches" not in m.payload["film"] and "histogram" not in m.payload["film"]
 
 
-async def test_workspaces_share_the_fetching(db, lb):
-    wss = [await make_workspace(db, f"ws{i}") for i in range(3)]
+async def test_sets_share_the_fetching(db, lb):
+    wss = [await make_set(db, f"ws{i}") for i in range(3)]
     actions = [await add_activity_action(db, ws) for ws in wss]
     await db.commit()
     for a in actions:  # baselines, all within one window
@@ -250,7 +250,7 @@ async def test_workspaces_share_the_fetching(db, lb):
 
 
 async def test_following_runs_fetch_only_what_is_newer(db, lb):
-    ws = await make_workspace(db)
+    ws = await make_set(db)
     action = await add_activity_action(db, ws)
     lb.activity["U1"] = [like(1, "x"), like(2, "y")]
     await db.commit()
@@ -262,7 +262,7 @@ async def test_following_runs_fetch_only_what_is_newer(db, lb):
 
 
 async def test_ranks_of_tracked_lists_are_added_to_diary_and_review_only(db, lb):
-    ws = await make_workspace(db)
+    ws = await make_set(db)
     action = await add_activity_action(db, ws)
     await add_list_action(db, ws, show_rank=True)
     await add_list_action(db, ws, show_rank=False, list_id="L2")
@@ -289,7 +289,7 @@ async def test_ranks_of_tracked_lists_are_added_to_diary_and_review_only(db, lb)
 async def test_ranks_of_dynamic_lists(db, lb):
     from test_tracking import add_dynamic_action
 
-    ws = await make_workspace(db)
+    ws = await make_set(db)
     action = await add_activity_action(db, ws)
     await add_dynamic_action(db, ws, limit=3, show_rank=True)
     lb.order["FilmPopularity"] = ["a", "b", "c", "d"]
@@ -305,7 +305,7 @@ async def test_ranks_of_dynamic_lists(db, lb):
 
 
 async def test_unreadable_user_is_skipped_and_restriction_applies(db, lb):
-    ws = await make_workspace(db, users=("U1", "U2"))
+    ws = await make_set(db, users=("U1", "U2"))
     action = await add_activity_action(db, ws)
     lb.private.add("U1")
     await db.commit()
@@ -320,7 +320,7 @@ async def test_unreadable_user_is_skipped_and_restriction_applies(db, lb):
 
 
 async def test_disabled_action_does_nothing(db, lb):
-    ws = await make_workspace(db)
+    ws = await make_set(db)
     action = await add_activity_action(db, ws, enabled=False)
     await db.commit()
     assert await activity.run(db, lb, action.id) == 0
@@ -328,7 +328,7 @@ async def test_disabled_action_does_nothing(db, lb):
 
 
 async def test_messages_of_one_run_keep_their_order_in_the_feed(db, lb):
-    ws = await make_workspace(db)
+    ws = await make_set(db)
     action = await add_activity_action(db, ws)
     await db.commit()
     await run(db, lb, action)
@@ -343,7 +343,7 @@ async def test_messages_of_one_run_keep_their_order_in_the_feed(db, lb):
 async def test_scheduler_runs_activity_every_two_minutes_and_old_items_are_purged(
     settings, app, db, lb
 ):
-    ws = await make_workspace(db)
+    ws = await make_set(db)
     await add_activity_action(db, ws)
     old = datetime.now(UTC) - timedelta(days=8)
     db.add(

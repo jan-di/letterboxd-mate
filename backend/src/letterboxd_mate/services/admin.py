@@ -21,7 +21,7 @@ from ..models import (
     LetterboxdRanking,
     LetterboxdUnwatched,
     LetterboxdUser,
-    WorkspaceLetterboxdUser,
+    SetLetterboxdUser,
 )
 from .actions import CINEMA_TTL
 from .activity_cache import ACTIVITY_WINDOW
@@ -81,7 +81,7 @@ def _like(q: str) -> str:
 async def list_letterboxd_users(
     db: AsyncSession, *, q: str, limit: int, offset: int
 ) -> tuple[int, list[tuple[LetterboxdUser, int]]]:
-    """Page of cached profiles with the number of workspaces using each, plus the total matches."""
+    """Page of cached profiles with the number of sets using each, plus the total matches."""
     where = []
     if q.strip():
         like = f"%{q.strip().replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_')}%"
@@ -95,7 +95,7 @@ async def list_letterboxd_users(
     total = await db.scalar(select(func.count()).select_from(LetterboxdUser).where(*where)) or 0
     uses = (
         select(func.count())
-        .where(WorkspaceLetterboxdUser.letterboxd_id == LetterboxdUser.id)
+        .where(SetLetterboxdUser.letterboxd_id == LetterboxdUser.id)
         .scalar_subquery()
     )
     rows = await db.execute(
@@ -111,7 +111,7 @@ async def list_letterboxd_users(
 async def list_kinoheld_cinemas(
     db: AsyncSession, *, q: str, limit: int, offset: int
 ) -> tuple[int, list[tuple[KinoheldCinema, int]]]:
-    """Page of cached cinemas with the number of workspaces using each, plus the total matches."""
+    """Page of cached cinemas with the number of sets using each, plus the total matches."""
     where = []
     if q.strip():
         like = _like(q)
@@ -124,7 +124,7 @@ async def list_kinoheld_cinemas(
         )
     total = await db.scalar(select(func.count()).select_from(KinoheldCinema).where(*where)) or 0
     uses = (
-        select(func.count(func.distinct(Action.workspace_id)))
+        select(func.count(func.distinct(Action.set_id)))
         .where(Action.cinema_id == KinoheldCinema.id)
         .scalar_subquery()
     )
@@ -141,7 +141,7 @@ async def list_kinoheld_cinemas(
 async def list_letterboxd_lists(
     db: AsyncSession, *, q: str, limit: int, offset: int
 ) -> tuple[int, list[tuple[LetterboxdList, int]]]:
-    """Page of cached lists with the number of workspaces using each, plus the total matches."""
+    """Page of cached lists with the number of sets using each, plus the total matches."""
     where = []
     if q.strip():
         like = _like(q)
@@ -155,7 +155,7 @@ async def list_letterboxd_lists(
         )
     total = await db.scalar(select(func.count()).select_from(LetterboxdList).where(*where)) or 0
     uses = (
-        select(func.count(func.distinct(Action.workspace_id)))
+        select(func.count(func.distinct(Action.set_id)))
         .where(Action.list_id == LetterboxdList.id)
         .scalar_subquery()
     )
@@ -169,7 +169,7 @@ async def list_letterboxd_lists(
     return total, [(x, n) for x, n in rows.all()]
 
 
-# --- kinds shown as a generic table: (key, summary, fetched_at, stale, workspace count) ----------
+# --- kinds shown as a generic table: (key, summary, fetched_at, stale, set count) ----------
 
 Entry = tuple[str, str, datetime, bool, int | None]
 
@@ -207,23 +207,23 @@ async def list_letterboxd_films(
     ]
 
 
-async def _workspaces_per_source(db: AsyncSession) -> dict[str, int]:
-    """Workspaces with a track action, by unwatched-source key (`list:<id>`, `films:<sort>`)
+async def _sets_per_source(db: AsyncSession) -> dict[str, int]:
+    """Sets with a track action, by unwatched-source key (`list:<id>`, `films:<sort>`)
     and by ranking key (`films:<sort>:<limit>`)."""
     rows = await db.execute(
-        select(Action.type, Action.list_id, Action.sort, Action.list_limit, Action.workspace_id)
+        select(Action.type, Action.list_id, Action.sort, Action.list_limit, Action.set_id)
         .where(Action.type.in_(("track_list", "track_dynamic_list")))
         .distinct()
     )
     counts: dict[str, set] = {}
-    for type_, list_id, sort, limit_, workspace_id in rows:
+    for type_, list_id, sort, limit_, set_id in rows:
         keys = (
             [f"list:{list_id}"]
             if type_ == "track_list"
             else [f"films:{sort}", f"films:{sort}:{limit_}"]
         )
         for key in keys:
-            counts.setdefault(key, set()).add(workspace_id)
+            counts.setdefault(key, set()).add(set_id)
     return {k: len(v) for k, v in counts.items()}
 
 
@@ -239,7 +239,7 @@ async def list_letterboxd_rankings(
         .limit(limit)
         .offset(offset)
     )
-    uses = await _workspaces_per_source(db)
+    uses = await _sets_per_source(db)
     now = datetime.now(UTC)
     out: list[Entry] = []
     for r in rows:
@@ -270,7 +270,7 @@ async def list_letterboxd_unwatched(
         .limit(limit)
         .offset(offset)
     )
-    uses = await _workspaces_per_source(db)
+    uses = await _sets_per_source(db)
     now = datetime.now(UTC)
     return total, [
         (
@@ -323,8 +323,8 @@ async def list_letterboxd_activity(
         .scalar_subquery()
     )
     uses = (
-        select(func.count(func.distinct(WorkspaceLetterboxdUser.workspace_id)))
-        .where(WorkspaceLetterboxdUser.letterboxd_id == LetterboxdActivitySync.member_id)
+        select(func.count(func.distinct(SetLetterboxdUser.set_id)))
+        .where(SetLetterboxdUser.letterboxd_id == LetterboxdActivitySync.member_id)
         .scalar_subquery()
     )
     rows = await db.execute(

@@ -15,13 +15,13 @@ DELIVER_TASK = "channel.deliver"
 
 
 async def publish(
-    db: AsyncSession, workspace_id: uuid.UUID, action_id: uuid.UUID | None, data: MessageData
+    db: AsyncSession, set_id: uuid.UUID, action_id: uuid.UUID | None, data: MessageData
 ) -> Message:
     """Store the message (this is what the app feed shows) and, in the same transaction, enqueue
-    one delivery task per external channel of the workspace."""
+    one delivery task per external channel of the set."""
     message = Message(
         id=uuid.uuid4(),
-        workspace_id=workspace_id,
+        set_id=set_id,
         action_id=action_id,
         type=data.TYPE,
         version=data.VERSION,
@@ -33,7 +33,7 @@ async def publish(
     await db.flush()
     await db.refresh(message, ["created_at"])
     for channel in await channels.external_channels(
-        db, workspace_id, getattr(getattr(data, "user", None), "id", None)
+        db, set_id, getattr(getattr(data, "user", None), "id", None)
     ):
         handler = channels.HANDLERS.get(channel.kind)
         if handler is None:
@@ -63,12 +63,12 @@ def _parse_cursor(cursor: str) -> tuple[datetime, uuid.UUID]:
 
 
 async def feed(
-    db: AsyncSession, workspace_id: uuid.UUID, *, limit: int, before: str | None = None
+    db: AsyncSession, set_id: uuid.UUID, *, limit: int, before: str | None = None
 ) -> tuple[list[Message], str | None]:
     """Newest first. Returns the page and the cursor for the next (older) one, if any.
 
     Raises ValueError for a malformed cursor."""
-    stmt = select(Message).where(Message.workspace_id == workspace_id)
+    stmt = select(Message).where(Message.set_id == set_id)
     if before:
         try:
             stmt = stmt.where(tuple_(Message.created_at, Message.id) < _parse_cursor(before))

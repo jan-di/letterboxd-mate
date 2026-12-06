@@ -1,22 +1,22 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
-import { api, ApiError, type Workspace } from "../api";
+import { api, ApiError, type FilmSet } from "../api";
 import { Feed } from "../components/Feed";
 import { Arrow, Gear, Plus } from "../components/icons";
 import { useI18n } from "../i18n";
 
-/** Dashboard: every workspace of the user with a preview of its feed. */
+/** Dashboard: every set of the user with a preview of its feed. */
 export default function Home() {
   const { t } = useI18n();
-  const [workspaces, setWorkspaces] = useState<Workspace[] | null>(null);
+  const [sets, setSets] = useState<FilmSet[] | null>(null);
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState("");
   const [error, setError] = useState("");
 
   useEffect(() => {
     api
-      .workspaces()
-      .then(setWorkspaces)
+      .sets()
+      .then(setSets)
       .catch((e) => setError(e instanceof ApiError ? e.message : t("dashboard.loadError")));
   }, [t]);
 
@@ -24,8 +24,8 @@ export default function Home() {
     e.preventDefault();
     setError("");
     try {
-      const ws = await api.createWorkspace(name);
-      setWorkspaces((list) => [...(list ?? []), ws]);
+      const ws = await api.createSet(name);
+      setSets((list) => [...(list ?? []), ws]);
       setName("");
       setCreating(false);
     } catch (err) {
@@ -58,9 +58,9 @@ export default function Home() {
       </div>
       {creating && <div className="panel">{form}</div>}
       {error && <p className="error">{error}</p>}
-      {workspaces === null ? (
+      {sets === null ? (
         <p className="muted">{t("common.loading")}</p>
-      ) : workspaces.length === 0 ? (
+      ) : sets.length === 0 ? (
         !creating && (
           <div className="panel">
             <p>{t("dashboard.empty")}</p>
@@ -68,7 +68,7 @@ export default function Home() {
           </div>
         )
       ) : (
-        workspaces.map((w) => (
+        sets.map((w) => (
           <section className="ws" key={w.id}>
             <div className="ws-head">
               <div className="ws-name">
@@ -76,15 +76,15 @@ export default function Home() {
                 <span className="tag">{t(`role.${w.role}`)}</span>
               </div>
               <div className="actions">
-                <Link className="btn secondary" to={`/workspaces/${w.id}/settings`}>
+                <Link className="btn secondary" to={`/sets/${w.id}/settings`}>
                   <Gear /> {t("nav.settings")}
                 </Link>
-                <Link className="btn" to={`/workspaces/${w.id}`}>
+                <Link className="btn" to={`/sets/${w.id}`}>
                   {t("nav.open")} <Arrow />
                 </Link>
               </div>
             </div>
-            <Feed workspaceId={w.id} pageSize={3} />
+            <Feed setId={w.id} pageSize={3} />
           </section>
         ))
       )}

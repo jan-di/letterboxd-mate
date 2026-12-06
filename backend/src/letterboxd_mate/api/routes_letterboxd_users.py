@@ -21,7 +21,7 @@ from .schemas import (
     LetterboxdUserResolveIn,
 )
 
-NOT_FOUND = {404: {"model": ErrorOut, "description": "Workspace or Letterboxd user not found"}}
+NOT_FOUND = {404: {"model": ErrorOut, "description": "Set or Letterboxd user not found"}}
 UPSTREAM = {
     429: {"model": ErrorOut, "description": "Letterboxd rate limit hit"},
     502: {"model": ErrorOut, "description": "Letterboxd failed or is unreachable"},
@@ -34,7 +34,7 @@ MANAGER_ONLY = {
 }
 
 router = APIRouter(
-    prefix="/api/workspaces/{workspace_id}/letterboxd-users",
+    prefix="/api/sets/{set_id}/letterboxd-users",
     tags=["letterboxd-users"],
     responses=ERRORS,
 )
@@ -71,13 +71,13 @@ def _member_out(m: MemberSummary) -> LetterboxdUserOut:
 
 
 @router.get("", response_model=list[LetterboxdUserOut], responses=NOT_FOUND)
-async def list_letterboxd_users(workspace_id: uuid.UUID, access: AnyMember, db: DB):
-    return await service.list_users(db, access.workspace)
+async def list_letterboxd_users(set_id: uuid.UUID, access: AnyMember, db: DB):
+    return await service.list_users(db, access.set)
 
 
 @router.get("/search", response_model=list[LetterboxdUserOut], responses=MANAGER_ONLY)
 async def search_letterboxd_users(
-    workspace_id: uuid.UUID,
+    set_id: uuid.UUID,
     access: Manager,
     client: Letterboxd,
     q: str = Query(max_length=100),
@@ -88,7 +88,7 @@ async def search_letterboxd_users(
 
 @router.post("/resolve", response_model=LetterboxdUserOut, responses=MANAGER_ONLY)
 async def resolve_letterboxd_user(
-    workspace_id: uuid.UUID,
+    set_id: uuid.UUID,
     body: LetterboxdUserResolveIn,
     access: Manager,
     db: DB,
@@ -108,22 +108,20 @@ async def resolve_letterboxd_user(
     responses={**MANAGER_ONLY, 409: {"model": ErrorOut, "description": "Already added"}},
 )
 async def add_letterboxd_user(
-    workspace_id: uuid.UUID,
+    set_id: uuid.UUID,
     body: LetterboxdUserAddIn,
     access: Manager,
     db: DB,
     client: Letterboxd,
 ):
     with _errors():
-        user = await service.add_user(db, client, access.workspace, body.letterboxd_id)
+        user = await service.add_user(db, client, access.set, body.letterboxd_id)
     await db.commit()
     return user
 
 
 @router.delete("/{letterboxd_id}", status_code=status.HTTP_204_NO_CONTENT, responses=MANAGER_ONLY)
-async def remove_letterboxd_user(
-    workspace_id: uuid.UUID, letterboxd_id: str, access: Manager, db: DB
-):
+async def remove_letterboxd_user(set_id: uuid.UUID, letterboxd_id: str, access: Manager, db: DB):
     with _errors():
-        await service.remove_user(db, access.workspace, letterboxd_id)
+        await service.remove_user(db, access.set, letterboxd_id)
     await db.commit()

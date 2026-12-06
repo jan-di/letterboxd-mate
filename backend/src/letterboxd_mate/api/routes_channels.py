@@ -1,4 +1,4 @@
-"""External channels of a workspace and Telegram pairing (docs/spec/channels.md)."""
+"""External channels of a set and Telegram pairing (docs/spec/channels.md)."""
 
 import time
 import uuid
@@ -8,7 +8,7 @@ from telegram.error import TelegramError
 
 from ..messaging.channels import HANDLERS
 from ..messaging.telegram_handler import describe
-from ..models import TelegramPairing, WorkspaceChannel
+from ..models import SetChannel, TelegramPairing
 from ..services import channels as service
 from .deps import DB, AnyMember, Manager
 from .schemas import (
@@ -23,16 +23,14 @@ from .schemas import (
     PairingStatusOut,
 )
 
-NOT_FOUND = {404: {"model": ErrorOut, "description": "Workspace, channel or pairing not found"}}
+NOT_FOUND = {404: {"model": ErrorOut, "description": "Set, channel or pairing not found"}}
 MANAGER_ONLY = {**NOT_FOUND, 403: {"model": ErrorOut, "description": "Manager role required"}}
 TEST_INTERVAL = 5.0  # seconds between test messages to one channel
 
-router = APIRouter(
-    prefix="/api/workspaces/{workspace_id}/channels", tags=["channels"], responses=ERRORS
-)
+router = APIRouter(prefix="/api/sets/{set_id}/channels", tags=["channels"], responses=ERRORS)
 
 
-def _out(c: WorkspaceChannel, users: dict | None = None) -> ChannelOut:
+def _out(c: SetChannel, users: dict | None = None) -> ChannelOut:
     selected = (users or {}).get(c.id)
     return ChannelOut(
         enabled=c.enabled,
@@ -76,8 +74,8 @@ async def _bot_username(request: Request) -> str:
 
 
 @router.get("", response_model=ChannelsOut, responses=NOT_FOUND)
-async def list_channels(workspace_id: uuid.UUID, access: AnyMember, db: DB, request: Request):
-    channels = await service.list_channels(db, access.workspace)
+async def list_channels(set_id: uuid.UUID, access: AnyMember, db: DB, request: Request):
+    channels = await service.list_channels(db, access.set)
     users = await service.users_of(db, channels)
     return ChannelsOut(
         telegram_configured=request.app.state.telegram is not None,
@@ -96,11 +94,11 @@ async def list_channels(workspace_id: uuid.UUID, access: AnyMember, db: DB, requ
     },
 )
 async def create_pairing(
-    workspace_id: uuid.UUID, body: PairingCreateIn, access: Manager, db: DB, request: Request
+    set_id: uuid.UUID, body: PairingCreateIn, access: Manager, db: DB, request: Request
 ):
     """Start connecting a Telegram chat; the response says how."""
     username = await _bot_username(request)
-    pairing, code = await service.create_pairing(db, access.workspace, body.chat)
+    pairing, code = await service.create_pairing(db, access.set, body.chat)
     await db.commit()
     param = "start" if body.chat == "private" else "startgroup"
     return PairingOut(
@@ -117,13 +115,13 @@ async def create_pairing(
 @router.get(
     "/telegram/pairings/{pairing_id}", response_model=PairingStatusOut, responses=MANAGER_ONLY
 )
-async def pairing_status(workspace_id: uuid.UUID, pairing_id: uuid.UUID, access: Manager, db: DB):
+async def pairing_status(set_id: uuid.UUID, pairing_id: uuid.UUID, access: Manager, db: DB):
     """Polled by the UI while it waits for the message from Telegram."""
     try:
-        pairing: TelegramPairing = await service.get_pairing(db, access.workspace, pairing_id)
+        pairing: TelegramPairing = await service.get_pairing(db, access.set, pairing_id)
     except service.NotFound as e:
         raise HTTPException(status.HTTP_404_NOT_FOUND, str(e)) from None
-    channel = await db.get(WorkspaceChannel, pairing.channel_id) if pairing.channel_id else None
+    channel = await db.get(SetChannel, pairing.channel_id) if pairing.channel_id else None
     if channel is not None:
         state = "done"
     elif pairing.expires_at <= service._now():
@@ -140,14 +138,14 @@ async def pairing_status(workspace_id: uuid.UUID, pairing_id: uuid.UUID, access:
 
 @router.patch("/{channel_id}", response_model=ChannelOut, responses=MANAGER_ONLY)
 async def update_channel(
-    workspace_id: uuid.UUID,
+    set_id: uuid.UUID,
     channel_id: uuid.UUID,
     body: ChannelUpdateIn,
     access: Manager,
     db: DB,
 ):
     try:
-        channel = await service.get_channel(db, access.workspace, channel_id)
+        channel = await service.get_channel(db, access.set, channel_id)
         await service.update_channel(
             db,
             channel,
@@ -169,9 +167,9 @@ async def update_channel(
 
 
 @router.delete("/{channel_id}", status_code=status.HTTP_204_NO_CONTENT, responses=MANAGER_ONLY)
-async def delete_channel(workspace_id: uuid.UUID, channel_id: uuid.UUID, access: Manager, db: DB):
+async def delete_channel(set_id: uuid.UUID, channel_id: uuid.UUID, access: Manager, db: DB):
     try:
-        channel = await service.get_channel(db, access.workspace, channel_id)
+        channel = await service.get_channel(db, access.set, channel_id)
     except service.NotFound as e:
         raise HTTPException(status.HTTP_404_NOT_FOUND, str(e)) from None
     await service.delete_channel(db, channel)
@@ -189,11 +187,11 @@ async def delete_channel(workspace_id: uuid.UUID, channel_id: uuid.UUID, access:
     },
 )
 async def test_channel(
-    workspace_id: uuid.UUID, channel_id: uuid.UUID, access: Manager, db: DB, request: Request
+    set_id: uuid.UUID, channel_id: uuid.UUID, access: Manager, db: DB, request: Request
 ):
     """Send a test message to the channel right now."""
     try:
-        channel = await service.get_channel(db, access.workspace, channel_id)
+        channel = await service.get_channel(db, access.set, channel_id)
     except service.NotFound as e:
         raise HTTPException(status.HTTP_404_NOT_FOUND, str(e)) from None
     _bot(request)
@@ -205,7 +203,7 @@ async def test_channel(
         )
     last[channel.id] = now
     try:
-        await service.send_test(channel, access.workspace, request.app.state)
+        await service.send_test(channel, access.set, request.app.state)
     except TelegramError as e:
         await db.commit()  # keeps the record of the failed attempt
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, describe(e)) from None

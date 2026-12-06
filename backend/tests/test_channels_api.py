@@ -5,13 +5,13 @@ import pytest
 from sqlalchemy import select
 from telegram import Update
 from telegram.error import BadRequest, Forbidden, RetryAfter
-from test_workspaces_api import add_member, login, make_workspace
+from test_sets_api import add_member, login, make_set
 
 from letterboxd_mate import worker as w
 from letterboxd_mate.config import Settings
 from letterboxd_mate.messaging import telegram_handler, telegram_profile
 from letterboxd_mate.messaging.types import NextUnwatched, SourceRef, UserRef
-from letterboxd_mate.models import Task, TelegramPairing, WorkspaceChannel
+from letterboxd_mate.models import SetChannel, Task, TelegramPairing
 from letterboxd_mate.services import messages as messages_svc
 
 
@@ -81,10 +81,8 @@ def worker(app, settings, bot):
 async def pair(
     owner, ws, worker, bot, chat=PRIVATE, kind="private", update_id=1, language_code=None
 ):
-    """Connect `chat` to the workspace the way a person would; returns the pairing response."""
-    r = await owner.post(
-        f"/api/workspaces/{ws['id']}/channels/telegram/pairings", json={"chat": kind}
-    )
+    """Connect `chat` to the set the way a person would; returns the pairing response."""
+    r = await owner.post(f"/api/sets/{ws['id']}/channels/telegram/pairings", json={"chat": kind})
     assert r.status_code == 201, r.text
     pairing = r.json()
     bot.updates = [start_update(update_id, chat, pairing["command"], language_code)]
@@ -94,8 +92,8 @@ async def pair(
 
 async def test_pairing_flow_private(app, db, bot, worker):
     owner = await login(app, db, "owner")
-    ws = await make_workspace(owner, "Movie night")
-    base = f"/api/workspaces/{ws['id']}/channels"
+    ws = await make_set(owner, "Movie night")
+    base = f"/api/sets/{ws['id']}/channels"
 
     r = await owner.get(base)
     assert r.json() == {"telegram_configured": True, "items": []}
@@ -135,59 +133,57 @@ async def test_pairing_flow_private(app, db, bot, worker):
 
 async def test_pairing_group_link_and_command_with_bot_name(app, db, bot, worker):
     owner = await login(app, db, "owner")
-    ws = await make_workspace(owner)
-    r = await owner.post(
-        f"/api/workspaces/{ws['id']}/channels/telegram/pairings", json={"chat": "group"}
-    )
+    ws = await make_set(owner)
+    r = await owner.post(f"/api/sets/{ws['id']}/channels/telegram/pairings", json={"chat": "group"})
     pairing = r.json()
     code = pairing["command"].removeprefix("/pair@mate_bot ")
     assert pairing["url"] == f"https://t.me/mate_bot?startgroup={code}"
     assert pairing["command"] == f"/pair@mate_bot {code}"  # addressed: other bots may listen
     bot.updates = [start_update(1, GROUP, pairing["command"])]
     await worker.pair_once(bot, None, poll_timeout=0)
-    ch = (await owner.get(f"/api/workspaces/{ws['id']}/channels")).json()["items"][0]
+    ch = (await owner.get(f"/api/sets/{ws['id']}/channels")).json()["items"][0]
     assert ch["title"] == "Movie club" and ch["chat_type"] == "supergroup"
 
 
 async def test_pairing_same_chat_twice_keeps_one_channel(app, db, bot, worker):
     owner = await login(app, db, "owner")
-    ws = await make_workspace(owner)
+    ws = await make_set(owner)
     await pair(owner, ws, worker, bot)
     await pair(owner, ws, worker, bot, update_id=2)
-    assert len(list(await db.scalars(select(WorkspaceChannel)))) == 1
+    assert len(list(await db.scalars(select(SetChannel)))) == 1
 
 
 async def test_pairing_fails_if_the_bot_cannot_write(app, db, bot, worker):
     owner = await login(app, db, "owner")
-    ws = await make_workspace(owner)
+    ws = await make_set(owner)
     bot.fail = Forbidden("bot was kicked")
     pairing = await pair(owner, ws, worker, bot, chat=GROUP, kind="group")
     st = (
-        await owner.get(f"/api/workspaces/{ws['id']}/channels/telegram/pairings/{pairing['id']}")
+        await owner.get(f"/api/sets/{ws['id']}/channels/telegram/pairings/{pairing['id']}")
     ).json()
     assert st["status"] == "waiting" and "bot was kicked" in st["error"]
-    assert (await owner.get(f"/api/workspaces/{ws['id']}/channels")).json()["items"] == []
+    assert (await owner.get(f"/api/sets/{ws['id']}/channels")).json()["items"] == []
 
     # Once the bot may write, the same code works.
     bot.fail = None
     await worker.pair_once(bot, None, poll_timeout=0)
     st = (
-        await owner.get(f"/api/workspaces/{ws['id']}/channels/telegram/pairings/{pairing['id']}")
+        await owner.get(f"/api/sets/{ws['id']}/channels/telegram/pairings/{pairing['id']}")
     ).json()
     assert st["status"] == "done"
 
 
 async def test_wrong_and_expired_codes_get_an_answer(app, db, bot, worker):
     owner = await login(app, db, "owner")
-    ws = await make_workspace(owner)
+    ws = await make_set(owner)
     r = await owner.post(
-        f"/api/workspaces/{ws['id']}/channels/telegram/pairings", json={"chat": "private"}
+        f"/api/sets/{ws['id']}/channels/telegram/pairings", json={"chat": "private"}
     )
     pairing = r.json()
     bot.updates = [start_update(1, PRIVATE, "/pair nonsense"), start_update(2, PRIVATE, "hello")]
     await worker.pair_once(bot, None, poll_timeout=0)
     assert [sent["text"] for _, sent in bot.sent] == [
-        "❌ That code is invalid or has expired\\. Create a new one in the workspace settings\\."
+        "❌ That code is invalid or has expired\\. Create a new one in the set settings\\."
     ]
 
     bot.sent.clear()
@@ -198,21 +194,21 @@ async def test_wrong_and_expired_codes_get_an_answer(app, db, bot, worker):
     await worker.pair_once(bot, None, poll_timeout=0)
     assert "invalid or has expired" in bot.sent[0][1]["text"]
     st = (
-        await owner.get(f"/api/workspaces/{ws['id']}/channels/telegram/pairings/{pairing['id']}")
+        await owner.get(f"/api/sets/{ws['id']}/channels/telegram/pairings/{pairing['id']}")
     ).json()
     assert st["status"] == "expired"
 
 
 async def test_start_answers_and_does_not_pair(app, db, bot, worker):
     owner = await login(app, db, "owner")
-    ws = await make_workspace(owner, "Movie night")
+    ws = await make_set(owner, "Movie night")
     bot.updates = [start_update(1, PRIVATE, "/start")]
     await worker.pair_once(bot, None, poll_timeout=0)
     (_, sent) = bot.sent[0]
     assert sent["chat_id"] == 4711 and "not connected" in sent["text"] and "/pair" in sent["text"]
-    assert (await owner.get(f"/api/workspaces/{ws['id']}/channels")).json()["items"] == []
+    assert (await owner.get(f"/api/sets/{ws['id']}/channels")).json()["items"] == []
 
-    # Once connected it says to which workspace.
+    # Once connected it says to which set.
     await pair(owner, ws, worker, bot, update_id=2)
     bot.sent.clear()
     bot.updates = [start_update(3, PRIVATE, "/start")]
@@ -220,9 +216,9 @@ async def test_start_answers_and_does_not_pair(app, db, bot, worker):
     assert "Movie night" in bot.sent[0][1]["text"]
 
 
-async def test_settings_command_links_to_the_workspace_settings(app, db, bot, worker):
+async def test_settings_command_links_to_the_set_settings(app, db, bot, worker):
     owner = await login(app, db, "owner")
-    ws = await make_workspace(owner, "Movie night")
+    ws = await make_set(owner, "Movie night")
     bot.updates = [start_update(1, PRIVATE, "/settings")]
     await worker.pair_once(bot, None, poll_timeout=0)
     assert "not connected" in bot.sent[-1][1]["text"]  # nothing to manage yet
@@ -232,7 +228,7 @@ async def test_settings_command_links_to_the_workspace_settings(app, db, bot, wo
     bot.updates = [start_update(3, PRIVATE, "/settings")]
     await worker.pair_once(bot, None, poll_timeout=0)
     assert bot.sent[0][1]["text"] == (
-        f"[⚙️ Manage Movie night](http://test/workspaces/{ws['id']}/settings)"
+        f"[⚙️ Manage Movie night](http://test/sets/{ws['id']}/settings)"
     )
 
     # In a group only the command addressed to this bot is answered.
@@ -256,14 +252,14 @@ async def test_pair_without_code_explains(app, db, bot, worker):
 async def test_start_button_link_pairs(app, db, bot, worker):
     """The link of the dialog makes Telegram send `/start <code>`."""
     owner = await login(app, db, "owner")
-    ws = await make_workspace(owner)
+    ws = await make_set(owner)
     r = await owner.post(
-        f"/api/workspaces/{ws['id']}/channels/telegram/pairings", json={"chat": "private"}
+        f"/api/sets/{ws['id']}/channels/telegram/pairings", json={"chat": "private"}
     )
     code = r.json()["command"].removeprefix("/pair ")
     bot.updates = [start_update(1, PRIVATE, f"/start {code}")]
     await worker.pair_once(bot, None, poll_timeout=0)
-    assert len((await owner.get(f"/api/workspaces/{ws['id']}/channels")).json()["items"]) == 1
+    assert len((await owner.get(f"/api/sets/{ws['id']}/channels")).json()["items"]) == 1
 
 
 async def test_groups_only_hear_commands_addressed_to_this_bot(app, db, bot, worker):
@@ -277,14 +273,14 @@ async def test_groups_only_hear_commands_addressed_to_this_bot(app, db, bot, wor
     assert len(bot.sent) == 1 and bot.sent[0][1]["chat_id"] == -1002
 
 
-async def test_pairing_belongs_to_its_workspace(app, db, bot, worker):
+async def test_pairing_belongs_to_its_set(app, db, bot, worker):
     owner = await login(app, db, "owner")
     other = await login(app, db, "other")
-    ws, ws2 = await make_workspace(owner), await make_workspace(other)
+    ws, ws2 = await make_set(owner), await make_set(other)
     r = await owner.post(
-        f"/api/workspaces/{ws['id']}/channels/telegram/pairings", json={"chat": "private"}
+        f"/api/sets/{ws['id']}/channels/telegram/pairings", json={"chat": "private"}
     )
-    r = await other.get(f"/api/workspaces/{ws2['id']}/channels/telegram/pairings/{r.json()['id']}")
+    r = await other.get(f"/api/sets/{ws2['id']}/channels/telegram/pairings/{r.json()['id']}")
     assert r.status_code == 404
 
 
@@ -292,10 +288,10 @@ async def test_roles(app, db, bot, worker):
     owner = await login(app, db, "owner")
     viewer = await login(app, db, "viewer")
     stranger = await login(app, db, "stranger")
-    ws = await make_workspace(owner)
+    ws = await make_set(owner)
     assert (await add_member(owner, ws, "viewer")).status_code == 201
     await pair(owner, ws, worker, bot)
-    base = f"/api/workspaces/{ws['id']}/channels"
+    base = f"/api/sets/{ws['id']}/channels"
     channel = (await owner.get(base)).json()["items"][0]
 
     assert (await viewer.get(base)).status_code == 200
@@ -311,8 +307,8 @@ async def test_roles(app, db, bot, worker):
 async def test_not_configured(app, db):
     app.state.telegram = None
     owner = await login(app, db, "owner")
-    ws = await make_workspace(owner)
-    base = f"/api/workspaces/{ws['id']}/channels"
+    ws = await make_set(owner)
+    base = f"/api/sets/{ws['id']}/channels"
     assert (await owner.get(base)).json()["telegram_configured"] is False
     r = await owner.post(f"{base}/telegram/pairings", json={"chat": "private"})
     assert r.status_code == 503
@@ -320,9 +316,9 @@ async def test_not_configured(app, db):
 
 async def test_test_message(app, db, bot, worker):
     owner = await login(app, db, "owner")
-    ws = await make_workspace(owner, "Movie night")
+    ws = await make_set(owner, "Movie night")
     await pair(owner, ws, worker, bot)
-    base = f"/api/workspaces/{ws['id']}/channels"
+    base = f"/api/sets/{ws['id']}/channels"
     channel = (await owner.get(base)).json()["items"][0]
     bot.sent.clear()
 
@@ -330,8 +326,8 @@ async def test_test_message(app, db, bot, worker):
     (kind, sent) = bot.sent[0]
     assert kind == "text" and sent["chat_id"] == 4711 and "Test message" in sent["text"]
     assert "Movie night" in sent["text"]
-    # It links to the workspace's settings.
-    assert f"[⚙️ Manage Movie night](http://test/workspaces/{ws['id']}/settings)" in (sent["text"])
+    # It links to the set's settings.
+    assert f"[⚙️ Manage Movie night](http://test/sets/{ws['id']}/settings)" in (sent["text"])
     # A second one right away is refused.
     assert (await owner.post(f"{base}/{channel['id']}/test")).status_code == 429
 
@@ -343,9 +339,9 @@ async def test_test_message(app, db, bot, worker):
 
 async def test_delete_channel(app, db, bot, worker):
     owner = await login(app, db, "owner")
-    ws = await make_workspace(owner)
+    ws = await make_set(owner)
     await pair(owner, ws, worker, bot)
-    base = f"/api/workspaces/{ws['id']}/channels"
+    base = f"/api/sets/{ws['id']}/channels"
     channel = (await owner.get(base)).json()["items"][0]
     assert (await owner.delete(f"{base}/{channel['id']}")).status_code == 204
     assert (await owner.get(base)).json()["items"] == []
@@ -372,7 +368,7 @@ def next_unwatched(with_film=True) -> NextUnwatched:
 
 async def test_message_is_delivered_to_the_telegram_channel(app, db, bot, worker):
     owner = await login(app, db, "owner")
-    ws = await make_workspace(owner)
+    ws = await make_set(owner)
     await pair(owner, ws, worker, bot)
     bot.sent.clear()
 
@@ -390,7 +386,7 @@ async def test_message_is_delivered_to_the_telegram_channel(app, db, bot, worker
 
 async def test_photo_falls_back_to_text(app, db, bot, worker):
     owner = await login(app, db, "owner")
-    ws = await make_workspace(owner)
+    ws = await make_set(owner)
     await pair(owner, ws, worker, bot)
     bot.sent.clear()
     bot.fail_photo = BadRequest("Wrong type of the web page content")
@@ -409,7 +405,7 @@ async def test_failed_first_part_is_retried_later_parts_are_not(app, db, bot, wo
     monkeypatch.setattr(telegram_handler, "PART_DELAY_PRIVATE", 0)
     monkeypatch.setattr(telegram_handler, "PART_DELAY_GROUP", 0)
     owner = await login(app, db, "owner")
-    ws = await make_workspace(owner)
+    ws = await make_set(owner)
     await pair(owner, ws, worker, bot)
     bot.sent.clear()
     activity = Activity(
@@ -438,13 +434,13 @@ async def test_failed_first_part_is_retried_later_parts_are_not(app, db, bot, wo
 
 async def test_delivery_to_a_removed_channel_is_dropped(app, db, bot, worker):
     owner = await login(app, db, "owner")
-    ws = await make_workspace(owner)
+    ws = await make_set(owner)
     await pair(owner, ws, worker, bot)
     bot.sent.clear()
     await messages_svc.publish(db, uuid.UUID(ws["id"]), None, next_unwatched())
     await db.commit()
-    channel = (await owner.get(f"/api/workspaces/{ws['id']}/channels")).json()["items"][0]
-    await owner.delete(f"/api/workspaces/{ws['id']}/channels/{channel['id']}")
+    channel = (await owner.get(f"/api/sets/{ws['id']}/channels")).json()["items"][0]
+    await owner.delete(f"/api/sets/{ws['id']}/channels/{channel['id']}")
     await worker.run_next()
     assert bot.sent == []
     (task,) = list(await db.scalars(select(Task).execution_options(populate_existing=True)))
@@ -453,14 +449,14 @@ async def test_delivery_to_a_removed_channel_is_dropped(app, db, bot, worker):
 
 async def test_messages_without_channels_enqueue_nothing(app, db):
     owner = await login(app, db, "owner")
-    ws = await make_workspace(owner)
+    ws = await make_set(owner)
     await messages_svc.publish(db, uuid.UUID(ws["id"]), None, next_unwatched())
     await db.commit()
     assert list(await db.scalars(select(Task))) == []
 
 
 async def last_attempt(owner, ws) -> dict:
-    items = (await owner.get(f"/api/workspaces/{ws['id']}/channels")).json()["items"]
+    items = (await owner.get(f"/api/sets/{ws['id']}/channels")).json()["items"]
     return items[0]
 
 
@@ -468,9 +464,9 @@ async def test_last_attempt_is_remembered(app, db, bot, worker, monkeypatch):
     monkeypatch.setattr(telegram_handler, "PART_DELAY_PRIVATE", 0)
     monkeypatch.setattr(telegram_handler, "PART_DELAY_GROUP", 0)
     owner = await login(app, db, "owner")
-    ws = await make_workspace(owner)
+    ws = await make_set(owner)
     await pair(owner, ws, worker, bot)
-    base = f"/api/workspaces/{ws['id']}/channels"
+    base = f"/api/sets/{ws['id']}/channels"
     channel = await last_attempt(owner, ws)
 
     # A failing delivery is recorded although its task is rolled back for the retry.
@@ -507,22 +503,20 @@ def about(letterboxd_id: str) -> NextUnwatched:
     return m.model_copy(update={"user": UserRef(id=letterboxd_id, username="u", display_name="U")})
 
 
-async def workspace_with_channel(app, db, bot, worker):
+async def set_with_channel(app, db, bot, worker):
     from test_letterboxd_users_api import FakeLetterboxd, member
 
     app.state.letterboxd = FakeLetterboxd(
         member("A1", "alice", "Alice"), member("B2", "bob", "Bob")
     )
     owner = await login(app, db, "owner")
-    ws = await make_workspace(owner)
+    ws = await make_set(owner)
     for lid in ("A1", "B2"):
-        r = await owner.post(
-            f"/api/workspaces/{ws['id']}/letterboxd-users", json={"letterboxd_id": lid}
-        )
+        r = await owner.post(f"/api/sets/{ws['id']}/letterboxd-users", json={"letterboxd_id": lid})
         assert r.status_code == 201, r.text
     await pair(owner, ws, worker, bot)
-    channel = (await owner.get(f"/api/workspaces/{ws['id']}/channels")).json()["items"][0]
-    return owner, ws, channel, f"/api/workspaces/{ws['id']}/channels/{channel['id']}"
+    channel = (await owner.get(f"/api/sets/{ws['id']}/channels")).json()["items"][0]
+    return owner, ws, channel, f"/api/sets/{ws['id']}/channels/{channel['id']}"
 
 
 async def deliveries(db, ws, letterboxd_id) -> int:
@@ -533,12 +527,12 @@ async def deliveries(db, ws, letterboxd_id) -> int:
 
 
 async def test_new_channel_is_enabled_for_all_users(app, db, bot, worker):
-    owner, ws, channel, url = await workspace_with_channel(app, db, bot, worker)
+    owner, ws, channel, url = await set_with_channel(app, db, bot, worker)
     assert channel["enabled"] is True and channel["letterboxd_users"] is None
 
 
 async def test_disabled_channel_gets_nothing(app, db, bot, worker):
-    owner, ws, channel, url = await workspace_with_channel(app, db, bot, worker)
+    owner, ws, channel, url = await set_with_channel(app, db, bot, worker)
     assert await deliveries(db, ws, "A1") == 1
     r = await owner.patch(url, json={"enabled": False})
     assert r.status_code == 200 and r.json()["enabled"] is False
@@ -554,7 +548,7 @@ async def test_disabled_channel_gets_nothing(app, db, bot, worker):
 
 
 async def test_restricted_channel_gets_only_its_users(app, db, bot, worker):
-    owner, ws, channel, url = await workspace_with_channel(app, db, bot, worker)
+    owner, ws, channel, url = await set_with_channel(app, db, bot, worker)
     r = await owner.patch(url, json={"letterboxd_user_ids": ["B2"]})
     assert r.status_code == 200, r.text
     assert [u["id"] for u in r.json()["letterboxd_users"]] == ["B2"]
@@ -570,17 +564,17 @@ async def test_restricted_channel_gets_only_its_users(app, db, bot, worker):
 
 
 async def test_removed_user_leaves_channel_restricted_to_nobody(app, db, bot, worker):
-    owner, ws, channel, url = await workspace_with_channel(app, db, bot, worker)
+    owner, ws, channel, url = await set_with_channel(app, db, bot, worker)
     await owner.patch(url, json={"letterboxd_user_ids": ["B2"]})
-    r = await owner.delete(f"/api/workspaces/{ws['id']}/letterboxd-users/B2")
+    r = await owner.delete(f"/api/sets/{ws['id']}/letterboxd-users/B2")
     assert r.status_code == 204
-    listed = (await owner.get(f"/api/workspaces/{ws['id']}/channels")).json()["items"][0]
+    listed = (await owner.get(f"/api/sets/{ws['id']}/channels")).json()["items"][0]
     assert listed["letterboxd_users"] == []
     assert await deliveries(db, ws, "A1") == 0
 
 
 async def test_channel_update_validation_and_roles(app, db, bot, worker):
-    owner, ws, channel, url = await workspace_with_channel(app, db, bot, worker)
+    owner, ws, channel, url = await set_with_channel(app, db, bot, worker)
     viewer = await login(app, db, "viewer")
     await add_member(owner, ws, "viewer")
     assert (await owner.patch(url, json={"letterboxd_user_ids": []})).status_code == 422
@@ -596,7 +590,7 @@ async def test_flood_control_is_waited_out(app, db, bot, worker, monkeypatch):
 
     monkeypatch.setattr(telegram_handler.asyncio, "sleep", fake_sleep)
     owner = await login(app, db, "owner")
-    ws = await make_workspace(owner)
+    ws = await make_set(owner)
     await pair(owner, ws, worker, bot)
     bot.sent.clear()
     flood = [RetryAfter(12), None]  # first send: slow down; then it works
@@ -730,10 +724,10 @@ async def test_channel_language_defaults_to_the_pairing_persons_and_can_be_chang
     app, db, bot, worker
 ):
     owner = await login(app, db, "owner")
-    ws = await make_workspace(owner, "Filmabend")
+    ws = await make_set(owner, "Filmabend")
     await pair(owner, ws, worker, bot, language_code="de-DE")
     assert "Verbunden" in bot.sent[-1][1]["text"]
-    base = f"/api/workspaces/{ws['id']}/channels"
+    base = f"/api/sets/{ws['id']}/channels"
     channel = (await owner.get(base)).json()["items"][0]
     assert channel["language"] == "de"
 
@@ -758,9 +752,9 @@ async def test_channel_language_defaults_to_the_pairing_persons_and_can_be_chang
 
 async def test_messages_are_delivered_in_the_language_of_the_channel(app, db, bot, worker):
     owner = await login(app, db, "owner")
-    ws = await make_workspace(owner)
+    ws = await make_set(owner)
     await pair(owner, ws, worker, bot)
-    base = f"/api/workspaces/{ws['id']}/channels"
+    base = f"/api/sets/{ws['id']}/channels"
     channel = (await owner.get(base)).json()["items"][0]
     assert channel["language"] == "en"  # the person has no language: English
     await owner.patch(f"{base}/{channel['id']}", json={"language": "de"})

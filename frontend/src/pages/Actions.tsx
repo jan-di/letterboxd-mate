@@ -12,7 +12,7 @@ import {
   type CompareWith,
   type LetterboxdUser,
   type ListSort,
-  type Workspace,
+  type FilmSet,
 } from "../api";
 import { useDirtySection } from "../components/Dirty";
 import { Chevron, Plus } from "../components/icons";
@@ -72,17 +72,17 @@ export function actionTitle(action: Action, t: I18n["t"], draftCount?: number): 
   return t(`actions.type.${action.type}`);
 }
 
-/** The workspace's actions as stacked, collapsed-by-default blocks (docs/spec/ui.md). */
+/** The set's actions as stacked, collapsed-by-default blocks (docs/spec/ui.md). */
 export default function Actions({
-  workspace,
+  set,
   usersVersion,
 }: {
-  workspace: Workspace;
-  usersVersion: number; // changes when the workspace's Letterboxd users change: reload
+  set: FilmSet;
+  usersVersion: number; // changes when the set's Letterboxd users change: reload
 }) {
   const { t } = useI18n();
-  const id = workspace.id;
-  const manager = workspace.role === "manager";
+  const id = set.id;
+  const manager = set.role === "manager";
   const [actions, setActions] = useState<Action[] | null>(null);
   const [users, setUsers] = useState<LetterboxdUser[]>([]);
   const [open, setOpen] = useState<Set<string>>(new Set());
@@ -147,7 +147,7 @@ export default function Actions({
       {step === "type" && <TypeChooser onPick={pick} onClose={() => setStep(null)} />}
       {step === "cinema" && (
         <CinemaSelector
-          workspaceId={id}
+          setId={id}
           selected={new Set(actions?.flatMap((a) => (a.cinema ? [a.cinema.id] : [])))}
           onAdd={(c) => create({ type: "cinema_program", cinema_id: c.id })}
           onClose={() => setStep(null)}
@@ -155,7 +155,7 @@ export default function Actions({
       )}
       {step === "list" && (
         <ListSelector
-          workspaceId={id}
+          setId={id}
           onSelect={(l) => create({ type: "track_list", list_id: l.id })}
           onClose={() => setStep(null)}
         />
@@ -170,7 +170,7 @@ export default function Actions({
         {sortActions(actions ?? [], t).map((a) => (
           <ActionBlock
             key={a.id}
-            workspaceId={id}
+            setId={id}
             action={a}
             users={users}
             manager={manager}
@@ -222,7 +222,7 @@ function TypeChooser({ onPick, onClose }: { onPick: (t: ActionType) => void; onC
 /** The editable part of an action: what the block's inputs show until it is saved. */
 interface Draft {
   enabled: boolean;
-  user_ids: string[] | null; // null: all users of the workspace
+  user_ids: string[] | null; // null: all users of the set
   compare_with: CompareWith[];
   activity_types: ActivityType[];
   track_next_unwatched: boolean;
@@ -291,7 +291,7 @@ class LimitError extends Error {}
 class NoUsersError extends Error {}
 
 function ActionBlock({
-  workspaceId,
+  setId,
   action,
   users,
   manager,
@@ -300,9 +300,9 @@ function ActionBlock({
   onChange,
   onRemoved,
 }: {
-  workspaceId: string;
+  setId: string;
   action: Action;
-  users: LetterboxdUser[]; // the workspace's Letterboxd users
+  users: LetterboxdUser[]; // the set's Letterboxd users
   manager: boolean;
   open: boolean;
   onToggle: () => void;
@@ -314,7 +314,7 @@ function ActionBlock({
   const [error, setError] = useState("");
   const bodyId = `action-${action.id}`;
 
-  // Users removed from the workspace meanwhile are not part of a selection any more.
+  // Users removed from the set meanwhile are not part of a selection any more.
   const userIds = draft.user_ids && draft.user_ids.filter((x) => users.some((u) => u.id === x));
   const changes = changesOf(action, draft);
   const dirty = Object.values(changes).some(Boolean);
@@ -340,7 +340,7 @@ function ActionBlock({
         if (e instanceof NoUsersError) throw new Error(t("users.atLeastOne"));
         throw e;
       }
-      const next = await api.updateAction(workspaceId, action.id, body);
+      const next = await api.updateAction(setId, action.id, body);
       onChange(next);
       setDraft(draftOf(next));
     },
@@ -350,7 +350,7 @@ function ActionBlock({
     if (!confirm(t("actions.deleteConfirm", { name: title }))) return;
     setError("");
     try {
-      await api.deleteAction(workspaceId, action.id);
+      await api.deleteAction(setId, action.id);
       onRemoved();
     } catch (e) {
       setError(e instanceof ApiError ? e.message : t("common.requestFailed"));
@@ -542,7 +542,7 @@ function ActionBlock({
   );
 }
 
-/** Basic control of every action: all Letterboxd users of the workspace, or only some of them. */
+/** Basic control of every action: all Letterboxd users of the set, or only some of them. */
 export function UsersMode({
   users,
   value,

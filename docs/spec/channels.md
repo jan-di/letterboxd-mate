@@ -1,24 +1,24 @@
 # Channels
 
-A **channel** is an outbound destination through which a Workspace communicates. A Workspace can have
+A **channel** is an outbound destination through which a Set communicates. A Set can have
 several channels.
 
 ## Direction
 
-Channels are **outbound only**: the Workspace sends messages; users cannot send commands or
+Channels are **outbound only**: the Set sends messages; users cannot send commands or
 replies back through a channel. The one exception is **pairing**: to connect a channel (see
 [Telegram](#telegram)) the bot listens for its commands, `/pair` and `/start` (and `/settings`, which only answers). Other inbound interaction is a possible later extension and requires a spec change.
 
 ## Routing
 
-Every message produced by any action of a Workspace is delivered to **all** channels of that Workspace
+Every message produced by any action of a Set is delivered to **all** channels of that Set
 that take it. There is no per-action or per-message channel selection. (A later extension could add
 it; not now.) Like [actions](actions.md#letterboxd-users-per-action), an external channel has two
 basic settings:
 
 - **Enabled** (default yes). A disabled channel receives nothing; deliveries that were already
   enqueued are dropped. The app feed cannot be disabled.
-- **Letterboxd users**: by default the channel takes messages about **all** of the Workspace's
+- **Letterboxd users**: by default the channel takes messages about **all** of the Set's
   [Letterboxd users](letterboxd-users.md); optionally it is restricted to a selected **subset**, and
   then only receives messages whose Letterboxd user (the `user` of the message) is in it. Messages
   without a user only go to unrestricted channels. The rules for the selection are those of
@@ -39,23 +39,23 @@ once more when the delivery is sent.
 | **Telegram** (private chat or group) | Implemented |
 | Mail / mailing list | Planned |
 
-Managers add and remove external channels in the Workspace settings; all members can see them.
+Managers add and remove external channels in the Set settings; all members can see them.
 Removing a channel stops further deliveries; already enqueued deliveries to it are dropped. The
 feed channel cannot be removed.
 
 ### App feed
 
 - The web app itself is a built-in channel: messages are stored in the database and displayed as a
-  **feed** per Workspace.
-- Every Workspace has an app feed. It is created together with the Workspace and cannot be removed, so a
-  Workspace always has at least one channel and messages never get lost.
+  **feed** per Set.
+- Every Set has an app feed. It is created together with the Set and cannot be removed, so a
+  Set always has at least one channel and messages never get lost.
 - All members (Manager and Viewer) can read the feed.
 - Messages are the source of truth for the feed: other channels deliver the same message content,
   and the stored message records what was sent.
 
 ## Messages
 
-- An action produces messages; a message belongs to exactly one Workspace and records which action
+- An action produces messages; a message belongs to exactly one Set and records which action
   produced it and when.
 - Delivery to each channel is independent; a failing channel must not prevent delivery to others.
   External channels are served through [task queues](worker.md#messages-and-channels) so that their
@@ -100,7 +100,7 @@ see it. A channel type without text (none so far) has no language setting.
 - Adding a language means adding it to the handler's catalog and to the list of languages the
   setting accepts.
 
-A message is stored as: id, Workspace, the action that produced it (kept as a reference that is
+A message is stored as: id, Set, the action that produced it (kept as a reference that is
 cleared when the action is deleted), type, schema version, payload (JSON) and time.
 
 Types so far:
@@ -139,11 +139,11 @@ Types so far:
 A Telegram channel delivers to **one chat**: a private chat with one person, or a group.
 
 - **One bot for the whole application**, configured with `MATE_TELEGRAM_BOT_TOKEN`. Every
-  Telegram channel of every Workspace uses it. Without the token, Telegram channels cannot be
+  Telegram channel of every Set uses it. Without the token, Telegram channels cannot be
   added and the UI says so.
 - A channel stores the chat id (`destination`), the chat type (`private`, `group`, `supergroup`)
   and a title (the group's title, or the person's name) for display.
-- The same chat can be a channel of several Workspaces, but at most once per Workspace.
+- The same chat can be a channel of several Sets, but at most once per Set.
 
 #### Pairing (adding a channel)
 
@@ -152,7 +152,7 @@ be guessed, so a channel is added by **pairing**:
 
 1. The Manager chooses *private chat* or *group*. The app creates a **pairing**: a random,
    single-use code that expires after **15 minutes** (stored hashed, never logged) and is bound to
-   the Workspace.
+   the Set.
 2. The app shows a link (`https://t.me/<bot>?start=<code>` for a private chat,
    `https://t.me/<bot>?startgroup=<code>` for a group, where Telegram lets the person choose the
    group and adds the bot), the bot's name, and, as a fallback, the command to send manually, with
@@ -161,7 +161,7 @@ be guessed, so a channel is added by **pairing**:
 3. The worker listens to the bot (see [worker.md](worker.md#telegram-bot)). A `/pair <code>`
    message with a valid code identifies the chat. The link's button makes Telegram send
    `/start <code>` instead (that is all a link can do); with a code `/start` pairs like `/pair`.
-4. The bot sends a **confirmation message** to that chat ("connected to Workspace …"). Only if
+4. The bot sends a **confirmation message** to that chat ("connected to Set …"). Only if
    that works is the channel created; this proves that messages can be delivered. If it fails
    (for example the bot may not write in the group), the pairing stays open and shows the error.
 5. The UI, which polls the pairing, shows the connected chat. The pairing is used up.
@@ -170,10 +170,10 @@ The bot's commands:
 
 - **`/pair <code>`** connects the chat as above. A missing, wrong, used or expired code is
   answered with a short explanation.
-- **`/start`** (no code) only answers: what the bot is, which Workspaces this chat is connected to
+- **`/start`** (no code) only answers: what the bot is, which Sets this chat is connected to
   (or that it is not connected yet) and that `/pair <code>` connects it. It changes nothing.
-- **`/settings`** answers with a link to the settings of each Workspace this chat is connected to
-  ("⚙️ Manage <workspace name>", see [Link to the workspace](#link-to-the-workspace)); if the chat
+- **`/settings`** answers with a link to the settings of each Set this chat is connected to
+  ("⚙️ Manage <set name>", see [Link to the set](#link-to-the-set)); if the chat
   is not connected it answers like `/start`. It changes nothing.
 - In a group a command without the bot's name reaches every bot there, so the bot only answers
   `/start`, `/settings` and `/pair` without code when it is addressed (`/start@<bot>`); commands addressed to
@@ -193,13 +193,13 @@ result or the error is shown at once. Test messages are not stored as messages a
 in the feed. A channel type's handler provides its test message. Test messages are limited to one
 every 5 seconds per channel.
 
-#### Link to the workspace
+#### Link to the set
 
 The messages that are about the connection itself (not those of the actions) link to the
-Workspace's settings in the web app (`MATE_PUBLIC_URL` + `/workspaces/<id>/settings`) so that
+Set's settings in the web app (`MATE_PUBLIC_URL` + `/sets/<id>/settings`) so that
 the chat leads to where it is managed: the **confirmation of pairing** and the **test message** end
-with a line "⚙️ Manage <workspace name>" (German: "⚙️ <workspace name> verwalten") with the link, and
-`/start` links the name of each workspace the chat is connected to. Messages produced by actions
+with a line "⚙️ Manage <set name>" (German: "⚙️ <set name> verwalten") with the link, and
+`/start` links the name of each set the chat is connected to. Messages produced by actions
 carry no such link: they would repeat it in every message.
 
 #### Presentation
@@ -235,7 +235,7 @@ the film like an activity message:
   - Then, if the film has ranks, a **silent message**: `📂 Appears in tracked lists:` with
     `#<rank> <list name>` lines and, for dynamic lists, `🎬 Appears in tracked films:` with
     `#<rank> <order> (Top <limit>)` lines.
-- **`next_unwatched`**: the intro names the Letterboxd user, since a Workspace has several:
+- **`next_unwatched`**: the intro names the Letterboxd user, since a Set has several:
   `⏭️ Next for <name> on [<list>](<url>):` (dynamic list: `on [<order>](<url>) \\(Top <limit>\\)`).
   Then the film as in an activity message (same film lines: title with year, first director,
   histogram and average rating, statistics), with `#<rank>` in front of the title, and the film's
@@ -249,7 +249,7 @@ The code in `messaging/telegram_format.py` is the reference for the exact charac
 ### Delivery
 
 Writing the message makes it appear in the app feed. For every **external** channel of the
-Workspace a delivery task is enqueued in the same transaction, see
+Set a delivery task is enqueued in the same transaction, see
 [worker.md](worker.md#messages-and-channels). Telegram channels are served through the queue
 `telegram`. If a chat message fails after the first one of a message was already sent, the rest is
 dropped (and logged) instead of retrying the whole message, so that nothing is sent twice.

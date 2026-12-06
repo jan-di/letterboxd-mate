@@ -93,7 +93,7 @@ a pending task, the end of a throttle window, or 60 s. `NOTIFY` is only a hint t
 
 An action run writes its [messages](channels.md#messages) (this is also what the app feed shows)
 and, in the **same transaction**, enqueues one task `channel.deliver` per external channel of the
-Workspace and message, into that channel's queue, with the channel's destination as
+Set and message, into that channel's queue, with the channel's destination as
 `throttle_key`. The payload holds the message id and the channel, never the message content. A
 failing external channel therefore never blocks or loses the others (see
 [channels.md](channels.md)). A delivery to a channel that was removed meanwhile is dropped.

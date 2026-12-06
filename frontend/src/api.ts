@@ -21,7 +21,7 @@ export type OidcPurpose = "login" | "register" | "connect";
 
 export type Role = "manager" | "viewer";
 
-export interface Workspace {
+export interface FilmSet {
   id: string;
   name: string;
   role: Role; // the current user's role
@@ -94,7 +94,7 @@ export interface Action {
   show_rank: boolean | null; // track_list, track_dynamic_list
   sort: ListSort | null; // track_dynamic_list
   limit: number | null; // track_dynamic_list
-  letterboxd_users: LetterboxdUser[] | null; // null: all users of the workspace
+  letterboxd_users: LetterboxdUser[] | null; // null: all users of the set
   last_attempt_at: string | null; // the latest run; null: none yet
   last_ok: boolean | null;
   last_error: string | null;
@@ -109,7 +109,7 @@ export interface ActionCreate {
 
 export interface ActionChanges {
   enabled?: boolean;
-  letterboxd_user_ids?: string[] | null; // null: all users of the workspace
+  letterboxd_user_ids?: string[] | null; // null: all users of the set
   compare_with?: CompareWith[];
   activity_types?: ActivityType[];
   track_next_unwatched?: boolean;
@@ -163,19 +163,19 @@ export interface CacheKind {
 export interface CachedLetterboxdUser extends LetterboxdUser {
   fetched_at: string;
   stale: boolean;
-  workspace_count: number;
+  set_count: number;
 }
 
 export interface CachedLetterboxdList extends LetterboxdList {
   fetched_at: string;
   stale: boolean;
-  workspace_count: number;
+  set_count: number;
 }
 
 export interface CachedCinema extends Omit<Cinema, "distance_km"> {
   fetched_at: string;
   stale: boolean;
-  workspace_count: number;
+  set_count: number;
 }
 
 export interface CachedEntry {
@@ -183,7 +183,7 @@ export interface CachedEntry {
   summary: string;
   fetched_at: string;
   stale: boolean;
-  workspace_count: number | null; // null: not applicable
+  set_count: number | null; // null: not applicable
 }
 
 /** The data of a `next_unwatched` message (docs/spec/channels.md#message-types). */
@@ -246,13 +246,13 @@ export interface Channel {
   last_error: string | null;
   enabled: boolean;
   language: "en" | "de" | null; // the language of its messages; null: the channel has no choice
-  letterboxd_users: LetterboxdUser[] | null; // null: all users of the workspace
+  letterboxd_users: LetterboxdUser[] | null; // null: all users of the set
 }
 
 export interface ChannelChanges {
   enabled?: boolean;
   language?: "en" | "de";
-  letterboxd_user_ids?: string[] | null; // null: all users of the workspace
+  letterboxd_user_ids?: string[] | null; // null: all users of the set
 }
 
 export interface Channels {
@@ -342,46 +342,46 @@ export const api = {
     window.location.assign(url);
   },
 
-  workspaces: () => request<Workspace[]>("GET", "/api/workspaces"),
-  createWorkspace: (name: string) => request<Workspace>("POST", "/api/workspaces", { name }),
-  workspace: (id: string) => request<Workspace>("GET", `/api/workspaces/${id}`),
-  renameWorkspace: (id: string, name: string) =>
-    request<Workspace>("PATCH", `/api/workspaces/${id}`, { name }),
-  deleteWorkspace: (id: string) => request<void>("DELETE", `/api/workspaces/${id}`),
-  members: (id: string) => request<Member[]>("GET", `/api/workspaces/${id}/members`),
+  sets: () => request<FilmSet[]>("GET", "/api/sets"),
+  createSet: (name: string) => request<FilmSet>("POST", "/api/sets", { name }),
+  set: (id: string) => request<FilmSet>("GET", `/api/sets/${id}`),
+  renameSet: (id: string, name: string) =>
+    request<FilmSet>("PATCH", `/api/sets/${id}`, { name }),
+  deleteSet: (id: string) => request<void>("DELETE", `/api/sets/${id}`),
+  members: (id: string) => request<Member[]>("GET", `/api/sets/${id}/members`),
   addMember: (id: string, username: string, role: Role) =>
-    request<Member>("POST", `/api/workspaces/${id}/members`, { username, role }),
+    request<Member>("POST", `/api/sets/${id}/members`, { username, role }),
   setMemberRole: (id: string, userId: string, role: Role) =>
-    request<void>("PATCH", `/api/workspaces/${id}/members/${userId}`, { role }),
+    request<void>("PATCH", `/api/sets/${id}/members/${userId}`, { role }),
   removeMember: (id: string, userId: string) =>
-    request<void>("DELETE", `/api/workspaces/${id}/members/${userId}`),
+    request<void>("DELETE", `/api/sets/${id}/members/${userId}`),
 
   letterboxdUsers: (id: string) =>
-    request<LetterboxdUser[]>("GET", `/api/workspaces/${id}/letterboxd-users`),
+    request<LetterboxdUser[]>("GET", `/api/sets/${id}/letterboxd-users`),
   searchLetterboxdUsers: (id: string, q: string) =>
     request<LetterboxdUser[]>(
       "GET",
-      `/api/workspaces/${id}/letterboxd-users/search?q=${encodeURIComponent(q)}`,
+      `/api/sets/${id}/letterboxd-users/search?q=${encodeURIComponent(q)}`,
     ),
   resolveLetterboxdUser: (id: string, url: string) =>
-    request<LetterboxdUser>("POST", `/api/workspaces/${id}/letterboxd-users/resolve`, { url }),
+    request<LetterboxdUser>("POST", `/api/sets/${id}/letterboxd-users/resolve`, { url }),
   addLetterboxdUser: (id: string, letterboxdId: string) =>
-    request<LetterboxdUser>("POST", `/api/workspaces/${id}/letterboxd-users`, {
+    request<LetterboxdUser>("POST", `/api/sets/${id}/letterboxd-users`, {
       letterboxd_id: letterboxdId,
     }),
   removeLetterboxdUser: (id: string, letterboxdId: string) =>
-    request<void>("DELETE", `/api/workspaces/${id}/letterboxd-users/${letterboxdId}`),
+    request<void>("DELETE", `/api/sets/${id}/letterboxd-users/${letterboxdId}`),
 
-  actions: (id: string) => request<Action[]>("GET", `/api/workspaces/${id}/actions`),
+  actions: (id: string) => request<Action[]>("GET", `/api/sets/${id}/actions`),
   createAction: (id: string, body: ActionCreate) =>
-    request<Action>("POST", `/api/workspaces/${id}/actions`, body),
+    request<Action>("POST", `/api/sets/${id}/actions`, body),
   updateAction: (
     id: string,
     actionId: string,
     changes: ActionChanges,
-  ) => request<Action>("PATCH", `/api/workspaces/${id}/actions/${actionId}`, changes),
+  ) => request<Action>("PATCH", `/api/sets/${id}/actions/${actionId}`, changes),
   deleteAction: (id: string, actionId: string) =>
-    request<void>("DELETE", `/api/workspaces/${id}/actions/${actionId}`),
+    request<void>("DELETE", `/api/sets/${id}/actions/${actionId}`),
   searchCinemas: (id: string, s: CinemaSearch) => {
     const params = new URLSearchParams();
     if (s.q) params.set("q", s.q);
@@ -390,18 +390,18 @@ export const api = {
       params.set("longitude", String(s.place.longitude));
       params.set("radius_km", String(s.radiusKm ?? 15));
     }
-    return request<Cinema[]>("GET", `/api/workspaces/${id}/cinemas/search?${params}`);
+    return request<Cinema[]>("GET", `/api/sets/${id}/cinemas/search?${params}`);
   },
   searchPlaces: (id: string, q: string) =>
-    request<Place[]>("GET", `/api/workspaces/${id}/cinemas/places?q=${encodeURIComponent(q)}`),
+    request<Place[]>("GET", `/api/sets/${id}/cinemas/places?q=${encodeURIComponent(q)}`),
 
   searchLetterboxdLists: (id: string, q: string) =>
     request<LetterboxdList[]>(
       "GET",
-      `/api/workspaces/${id}/letterboxd-lists/search?q=${encodeURIComponent(q)}`,
+      `/api/sets/${id}/letterboxd-lists/search?q=${encodeURIComponent(q)}`,
     ),
   resolveLetterboxdList: (id: string, url: string) =>
-    request<LetterboxdList>("POST", `/api/workspaces/${id}/letterboxd-lists/resolve`, { url }),
+    request<LetterboxdList>("POST", `/api/sets/${id}/letterboxd-lists/resolve`, { url }),
 
   adminCacheKinds: () => request<CacheKind[]>("GET", "/api/admin/cache"),
   adminCachedLetterboxdUsers: (q: string, limit: number, offset: number) =>
@@ -424,21 +424,21 @@ export const api = {
       "GET",
       `/api/admin/cache/${kind}?q=${encodeURIComponent(q)}&limit=${limit}&offset=${offset}`,
     ),
-  channels: (id: string) => request<Channels>("GET", `/api/workspaces/${id}/channels`),
+  channels: (id: string) => request<Channels>("GET", `/api/sets/${id}/channels`),
   createTelegramPairing: (id: string, chat: "private" | "group") =>
-    request<TelegramPairing>("POST", `/api/workspaces/${id}/channels/telegram/pairings`, { chat }),
+    request<TelegramPairing>("POST", `/api/sets/${id}/channels/telegram/pairings`, { chat }),
   telegramPairing: (id: string, pairingId: string) =>
-    request<PairingStatus>("GET", `/api/workspaces/${id}/channels/telegram/pairings/${pairingId}`),
+    request<PairingStatus>("GET", `/api/sets/${id}/channels/telegram/pairings/${pairingId}`),
   testChannel: (id: string, channelId: string) =>
-    request<void>("POST", `/api/workspaces/${id}/channels/${channelId}/test`),
+    request<void>("POST", `/api/sets/${id}/channels/${channelId}/test`),
   updateChannel: (id: string, channelId: string, changes: ChannelChanges) =>
-    request<Channel>("PATCH", `/api/workspaces/${id}/channels/${channelId}`, changes),
+    request<Channel>("PATCH", `/api/sets/${id}/channels/${channelId}`, changes),
   deleteChannel: (id: string, channelId: string) =>
-    request<void>("DELETE", `/api/workspaces/${id}/channels/${channelId}`),
-  feed: (workspaceId: string, limit: number, before?: string | null) =>
+    request<void>("DELETE", `/api/sets/${id}/channels/${channelId}`),
+  feed: (setId: string, limit: number, before?: string | null) =>
     request<Feed>(
       "GET",
-      `/api/workspaces/${workspaceId}/messages?limit=${limit}${before ? `&before=${encodeURIComponent(before)}` : ""}`,
+      `/api/sets/${setId}/messages?limit=${limit}${before ? `&before=${encodeURIComponent(before)}` : ""}`,
     ),
   adminTaskSummary: () => request<TaskSummary>("GET", "/api/admin/tasks/summary"),
   adminTasks: (f: { status: string; queue: string; type: string }, limit: number, offset: number) => {

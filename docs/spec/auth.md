@@ -1,7 +1,7 @@
 # Authentication
 
-How app users prove who they are. Authorization (what a user may do) is per Workspace and role, see
-[workspace.md](workspace.md), and for admins [admin.md](admin.md).
+How app users prove who they are. Authorization (what a user may do) is per Set and role, see
+[set.md](set.md), and for admins [admin.md](admin.md).
 
 ## Principles
 

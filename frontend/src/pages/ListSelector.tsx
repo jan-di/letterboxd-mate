@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { api, ApiError, type LetterboxdList, type Workspace } from "../api";
+import { api, ApiError, type LetterboxdList, type FilmSet } from "../api";
 import { useBackdropClose } from "../components/useBackdropClose";
 import { useI18n } from "../i18n";
 
@@ -21,11 +21,11 @@ export function ListLabel({ list }: { list: LetterboxdList }) {
  * as you type. A pick is confirmed before `onSelect` creates the action for it.
  */
 export default function ListSelector({
-  workspaceId,
+  setId,
   onSelect,
   onClose,
 }: {
-  workspaceId: Workspace["id"];
+  setId: FilmSet["id"];
   onSelect: (list: LetterboxdList) => Promise<string>; // an error message, or "" if created
   onClose: () => void;
 }) {
@@ -58,7 +58,7 @@ export default function ListSelector({
     const timer = setTimeout(() => {
       setError("");
       api
-        .searchLetterboxdLists(workspaceId, input.trim())
+        .searchLetterboxdLists(setId, input.trim())
         .then((r) => current && setResults(r))
         .catch((e) => current && fail(e));
     }, 300);
@@ -66,7 +66,7 @@ export default function ListSelector({
       current = false;
       clearTimeout(timer);
     };
-  }, [isLink, input, workspaceId]);
+  }, [isLink, input, setId]);
 
   async function resolve(e: FormEvent) {
     e.preventDefault();
@@ -74,7 +74,7 @@ export default function ListSelector({
     setError("");
     setBusy(true);
     try {
-      setPicked(await api.resolveLetterboxdList(workspaceId, input.trim()));
+      setPicked(await api.resolveLetterboxdList(setId, input.trim()));
     } catch (err) {
       fail(err);
     } finally {

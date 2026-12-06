@@ -1,6 +1,6 @@
 """Async client for the Letterboxd API, see docs/spec/letterboxd-api.md.
 
-Knows nothing about workspaces, the database or caching (docs/spec/integrations.md).
+Knows nothing about sets, the database or caching (docs/spec/integrations.md).
 """
 
 import asyncio

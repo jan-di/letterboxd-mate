@@ -1,4 +1,4 @@
-"""Actions of a workspace and the Kinoheld cinema selector (docs/spec/actions.md)."""
+"""Actions of a set and the Kinoheld cinema selector (docs/spec/actions.md)."""
 
 import uuid
 from collections.abc import Iterator
@@ -32,7 +32,7 @@ from .schemas import (
     PlaceOut,
 )
 
-NOT_FOUND = {404: {"model": ErrorOut, "description": "Workspace, action or cinema not found"}}
+NOT_FOUND = {404: {"model": ErrorOut, "description": "Set, action or cinema not found"}}
 UPSTREAM = {
     429: {"model": ErrorOut, "description": "Kinoheld or Letterboxd rate limit hit"},
     502: {"model": ErrorOut, "description": "Kinoheld or Letterboxd failed or is unreachable"},
@@ -40,7 +40,7 @@ UPSTREAM = {
 }
 MANAGER_ONLY = {**NOT_FOUND, 403: {"model": ErrorOut, "description": "Manager role required"}}
 
-router = APIRouter(prefix="/api/workspaces/{workspace_id}", tags=["actions"], responses=ERRORS)
+router = APIRouter(prefix="/api/sets/{set_id}", tags=["actions"], responses=ERRORS)
 
 
 @contextmanager
@@ -155,7 +155,7 @@ def _action_out(
     responses={**MANAGER_ONLY, **UPSTREAM},
 )
 async def search_cinemas(
-    workspace_id: uuid.UUID,
+    set_id: uuid.UUID,
     access: Manager,
     client: Kinoheld,
     q: str = Query("", max_length=100),
@@ -177,7 +177,7 @@ async def search_cinemas(
     responses={**MANAGER_ONLY, **UPSTREAM},
 )
 async def search_places(
-    workspace_id: uuid.UUID, access: Manager, client: Kinoheld, q: str = Query(max_length=100)
+    set_id: uuid.UUID, access: Manager, client: Kinoheld, q: str = Query(max_length=100)
 ):
     """Cities by name or postcode: the origin for a proximity search."""
     with _errors():
@@ -193,7 +193,7 @@ async def search_places(
     responses={**MANAGER_ONLY, **UPSTREAM},
 )
 async def search_letterboxd_lists(
-    workspace_id: uuid.UUID,
+    set_id: uuid.UUID,
     access: Manager,
     client: Letterboxd,
     q: str = Query(max_length=100),
@@ -208,7 +208,7 @@ async def search_letterboxd_lists(
     responses={**MANAGER_ONLY, **UPSTREAM},
 )
 async def resolve_letterboxd_list(
-    workspace_id: uuid.UUID,
+    set_id: uuid.UUID,
     body: LetterboxdListResolveIn,
     access: Manager,
     db: DB,
@@ -236,8 +236,8 @@ async def _out(db, action: Action, users: dict | None = None) -> ActionOut:
 
 
 @router.get("/actions", response_model=list[ActionOut], responses=NOT_FOUND)
-async def list_actions(workspace_id: uuid.UUID, access: AnyMember, db: DB):
-    actions = await service.list_actions(db, access.workspace)
+async def list_actions(set_id: uuid.UUID, access: AnyMember, db: DB):
+    actions = await service.list_actions(db, access.set)
     users = await service.users_of(db, actions)
     return [await _out(db, a, users) for a in actions]
 
@@ -249,7 +249,7 @@ async def list_actions(workspace_id: uuid.UUID, access: AnyMember, db: DB):
     responses={**MANAGER_ONLY, **UPSTREAM},
 )
 async def create_action(
-    workspace_id: uuid.UUID,
+    set_id: uuid.UUID,
     body: ActionCreateIn,
     access: Manager,
     db: DB,
@@ -264,7 +264,7 @@ async def create_action(
     with _errors():
         action = await service.create_action(
             db,
-            access.workspace,
+            access.set,
             body.type,
             cinema_id=body.cinema_id,
             list_id=body.list_id,
@@ -278,14 +278,14 @@ async def create_action(
 
 @router.patch("/actions/{action_id}", response_model=ActionOut, responses=MANAGER_ONLY)
 async def update_action(
-    workspace_id: uuid.UUID,
+    set_id: uuid.UUID,
     action_id: uuid.UUID,
     body: ActionUpdateIn,
     access: Manager,
     db: DB,
 ):
     with _errors():
-        action = await service.get_action(db, access.workspace, action_id)
+        action = await service.get_action(db, access.set, action_id)
         await service.update_action(
             db,
             action,
@@ -310,8 +310,8 @@ async def update_action(
 @router.delete(
     "/actions/{action_id}", status_code=status.HTTP_204_NO_CONTENT, responses=MANAGER_ONLY
 )
-async def delete_action(workspace_id: uuid.UUID, action_id: uuid.UUID, access: Manager, db: DB):
+async def delete_action(set_id: uuid.UUID, action_id: uuid.UUID, access: Manager, db: DB):
     with _errors():
-        action = await service.get_action(db, access.workspace, action_id)
+        action = await service.get_action(db, access.set, action_id)
         await service.delete_action(db, action)
     await db.commit()

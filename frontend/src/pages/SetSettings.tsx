@@ -1,38 +1,38 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { api, ApiError, type Member, type Role, type Workspace } from "../api";
+import { api, ApiError, type Member, type Role, type FilmSet } from "../api";
 import { useAuth } from "../auth";
 import { DirtyProvider, useDirtySection } from "../components/Dirty";
 import { Back, Plus } from "../components/icons";
 import { useBackdropClose } from "../components/useBackdropClose";
 import { useI18n } from "../i18n";
-import { useWorkspace } from "../useWorkspace";
+import { useSet } from "../useSet";
 import Actions from "./Actions";
 import Channels from "./Channels";
 import LetterboxdUsers from "./LetterboxdUsers";
 
-/** Workspace settings: general, Letterboxd users, actions, channels, members. Viewers see it read-only. */
-export default function WorkspaceSettings() {
+/** Set settings: general, Letterboxd users, actions, channels, members. Viewers see it read-only. */
+export default function SetSettings() {
   const { id = "" } = useParams();
   const { t } = useI18n();
-  const { workspace, setWorkspace, error } = useWorkspace(id);
+  const { set, setSet, error } = useSet(id);
 
-  if (!workspace) return error ? <p className="error">{error}</p> : <p className="muted">{t("common.loading")}</p>;
+  if (!set) return error ? <p className="error">{error}</p> : <p className="muted">{t("common.loading")}</p>;
   return (
     <DirtyProvider>
-      <Settings workspace={workspace} onChange={setWorkspace} />
+      <Settings set={set} onChange={setSet} />
     </DirtyProvider>
   );
 }
 
-function Settings({ workspace, onChange }: { workspace: Workspace; onChange: (w: Workspace) => void }) {
+function Settings({ set, onChange }: { set: FilmSet; onChange: (w: FilmSet) => void }) {
   const { user } = useAuth();
   const { t } = useI18n();
   const navigate = useNavigate();
-  const id = workspace.id;
-  const manager = workspace.role === "manager";
+  const id = set.id;
+  const manager = set.role === "manager";
 
-  const [name, setName] = useState(workspace.name);
+  const [name, setName] = useState(set.name);
   const [usersVersion, setUsersVersion] = useState(0); // bumped when the Letterboxd users change
   const [members, setMembers] = useState<Member[]>([]);
   const [roleDraft, setRoleDraft] = useState<Record<string, Role>>({}); // user id -> changed role
@@ -69,12 +69,12 @@ function Settings({ workspace, onChange }: { workspace: Workspace; onChange: (w:
     }
   }
 
-  const renamed = name.trim() !== workspace.name;
+  const renamed = name.trim() !== set.name;
   useDirtySection("general", {
     dirty: manager && renamed,
-    reset: () => setName(workspace.name),
+    reset: () => setName(set.name),
     save: async () => {
-      const ws = await api.renameWorkspace(id, name);
+      const ws = await api.renameSet(id, name);
       onChange(ws);
       setName(ws.name);
     },
@@ -105,9 +105,9 @@ function Settings({ workspace, onChange }: { workspace: Workspace; onChange: (w:
   });
 
   async function remove() {
-    if (!confirm(t("settings.deleteConfirm", { name: workspace.name }))) return;
+    if (!confirm(t("settings.deleteConfirm", { name: set.name }))) return;
     try {
-      await api.deleteWorkspace(id);
+      await api.deleteSet(id);
       navigate("/", { replace: true });
     } catch (e) {
       fail(e);
@@ -116,12 +116,12 @@ function Settings({ workspace, onChange }: { workspace: Workspace; onChange: (w:
 
   return (
     <>
-      <Link to={`/workspaces/${id}`} className="back">
-        <Back /> {workspace.name}
+      <Link to={`/sets/${id}`} className="back">
+        <Back /> {set.name}
       </Link>
       <div className="page-title">
         <h1 className="disp">{t("settings.title")}</h1>
-        <span className="tag">{t(`role.${workspace.role}`)}</span>
+        <span className="tag">{t(`role.${set.role}`)}</span>
       </div>
       {!manager && <p className="muted">{t("settings.viewerNote")}</p>}
       {error && (
@@ -141,15 +141,15 @@ function Settings({ workspace, onChange }: { workspace: Workspace; onChange: (w:
             aria-label={t("settings.name")}
           />
         ) : (
-          <p>{workspace.name}</p>
+          <p>{set.name}</p>
         )}
       </section>
 
-      <LetterboxdUsers workspace={workspace} onChange={() => setUsersVersion((v) => v + 1)} />
+      <LetterboxdUsers set={set} onChange={() => setUsersVersion((v) => v + 1)} />
 
-      <Actions workspace={workspace} usersVersion={usersVersion} />
+      <Actions set={set} usersVersion={usersVersion} />
 
-      <Channels workspace={workspace} usersVersion={usersVersion} />
+      <Channels set={set} usersVersion={usersVersion} />
 
       <section className="panel">
         <div className="title-row">
@@ -195,7 +195,7 @@ function Settings({ workspace, onChange }: { workspace: Workspace; onChange: (w:
         </ul>
         {addingMember && (
           <AddMemberDialog
-            workspaceId={id}
+            setId={id}
             onDone={() => {
               setAddingMember(false);
               void loadMembers().catch(fail);
@@ -218,8 +218,8 @@ function Settings({ workspace, onChange }: { workspace: Workspace; onChange: (w:
   );
 }
 
-/** Modal: add an app user to the workspace by username. */
-function AddMemberDialog({ workspaceId, onDone }: { workspaceId: string; onDone: () => void }) {
+/** Modal: add an app user to the set by username. */
+function AddMemberDialog({ setId, onDone }: { setId: string; onDone: () => void }) {
   const { t } = useI18n();
   const dialog = useRef<HTMLDialogElement>(null);
   const close = () => dialog.current?.close(); // fires onClose, which hands control back
@@ -238,7 +238,7 @@ function AddMemberDialog({ workspaceId, onDone }: { workspaceId: string; onDone:
     setError("");
     setBusy(true);
     try {
-      await api.addMember(workspaceId, username, role);
+      await api.addMember(setId, username, role);
       close();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : t("common.requestFailed"));

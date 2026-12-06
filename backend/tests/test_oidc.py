@@ -139,8 +139,8 @@ async def test_login_with_connected_identity_and_redirect(client, db, idp):
     user = await make_user(db)
     await auth.add_identity(db, user, ISSUER, "sub-1")
     await db.commit()
-    r = await roundtrip(client, idp, "login", next="/workspaces/1")
-    assert location(r) == "/workspaces/1"
+    r = await roundtrip(client, idp, "login", next="/sets/1")
+    assert location(r) == "/sets/1"
     assert (await client.get("/api/auth/me")).json()["username"] == "alice"
 
 

@@ -15,7 +15,7 @@ Rules for every external service the application talks to.
 Clients we write ourselves must be:
 
 - **Self-contained classes** with a clean split from their consumers. A client knows the remote API
-  (HTTP, auth, request/response shapes, errors) and nothing about Workspaces, actions, the database
+  (HTTP, auth, request/response shapes, errors) and nothing about Sets, actions, the database
   or caching. Consumers (services) depend on the client, never the other way round.
 - **Located in their own package** inside the backend (one sub-package per service), with no imports
   from `services/`, `api/` or `models.py`.

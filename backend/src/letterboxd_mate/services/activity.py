@@ -27,11 +27,11 @@ RANKED_KINDS = ("diary", "review")  # the activity that gets "rank in tracked li
 
 
 class _RankSources:
-    """The lists of the workspace's enabled track actions with *Show rank*, loaded on first use:
+    """The lists of the set's enabled track actions with *Show rank*, loaded on first use:
     (what to show, film id -> rank)."""
 
-    def __init__(self, db: AsyncSession, client: LetterboxdClient, workspace_id: uuid.UUID):
-        self._db, self._client, self._workspace_id = db, client, workspace_id
+    def __init__(self, db: AsyncSession, client: LetterboxdClient, set_id: uuid.UUID):
+        self._db, self._client, self._set_id = db, client, set_id
         self._loaded: list[tuple[SourceRef, dict[str, int]]] | None = None
 
     async def ranks_of(self, film_id: str) -> list[RankRef]:
@@ -46,7 +46,7 @@ class _RankSources:
     async def _load(self):
         actions = await self._db.scalars(
             select(Action).where(
-                Action.workspace_id == self._workspace_id,
+                Action.set_id == self._set_id,
                 Action.type.in_((TRACK_LIST, TRACK_DYNAMIC_LIST)),
                 Action.enabled,
                 Action.show_rank,
@@ -119,7 +119,7 @@ async def run(db: AsyncSession, client: LetterboxdClient, action_id: uuid.UUID) 
             select(ActionUserState).where(ActionUserState.action_id == action.id)
         )
     }
-    ranks = _RankSources(db, client, action.workspace_id)
+    ranks = _RankSources(db, client, action.set_id)
     produced = 0
     problems: list[str] = []
     for user in users:
@@ -142,7 +142,7 @@ async def run(db: AsyncSession, client: LetterboxdClient, action_id: uuid.UUID) 
                         db, user.id, state.latest_activity_at, kinds
                     ):
                         message = await _message(db, client, user, kind, when, data, ranks)
-                        await messages.publish(db, action.workspace_id, action.id, message)
+                        await messages.publish(db, action.set_id, action.id, message)
                         produced += 1
                 if synced.newest_at and (
                     state.latest_activity_at is None or synced.newest_at > state.latest_activity_at

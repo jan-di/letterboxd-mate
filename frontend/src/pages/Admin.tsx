@@ -66,7 +66,7 @@ function LetterboxdUsersCache() {
                 <th>{t("admin.colUser")}</th>
                 <th>{t("admin.colId")}</th>
                 <th>{t("admin.colFetched")}</th>
-                <th>{t("admin.colWorkspaces")}</th>
+                <th>{t("admin.colSets")}</th>
               </tr>
             </thead>
             <tbody>
@@ -83,7 +83,7 @@ function LetterboxdUsersCache() {
                     {formatDateTime(u.fetched_at)}
                     {u.stale && <span className="muted"> {t("admin.stale")}</span>}
                   </td>
-                  <td>{u.workspace_count}</td>
+                  <td>{u.set_count}</td>
                 </tr>
               ))}
             </tbody>
@@ -163,7 +163,7 @@ function CinemasCache() {
                 <th>{t("admin.colCinema")}</th>
                 <th>{t("admin.colKinoheldId")}</th>
                 <th>{t("admin.colFetched")}</th>
-                <th>{t("admin.colWorkspaces")}</th>
+                <th>{t("admin.colSets")}</th>
               </tr>
             </thead>
             <tbody>
@@ -188,7 +188,7 @@ function CinemasCache() {
                     {formatDateTime(c.fetched_at)}
                     {c.stale && <span className="muted"> {t("admin.stale")}</span>}
                   </td>
-                  <td>{c.workspace_count}</td>
+                  <td>{c.set_count}</td>
                 </tr>
               ))}
             </tbody>
@@ -268,7 +268,7 @@ function ListsCache() {
                 <th>{t("admin.colList")}</th>
                 <th>{t("admin.colId")}</th>
                 <th>{t("admin.colFetched")}</th>
-                <th>{t("admin.colWorkspaces")}</th>
+                <th>{t("admin.colSets")}</th>
               </tr>
             </thead>
             <tbody>
@@ -288,7 +288,7 @@ function ListsCache() {
                     {formatDateTime(c.fetched_at)}
                     {c.stale && <span className="muted"> {t("admin.stale")}</span>}
                   </td>
-                  <td>{c.workspace_count}</td>
+                  <td>{c.set_count}</td>
                 </tr>
               ))}
             </tbody>
@@ -368,7 +368,7 @@ function GenericCache({ kind }: { kind: string }) {
                 <th>{t("admin.colKey")}</th>
                 <th>{t("admin.colSummary")}</th>
                 <th>{t("admin.colFetched")}</th>
-                <th>{t("admin.colWorkspaces")}</th>
+                <th>{t("admin.colSets")}</th>
               </tr>
             </thead>
             <tbody>
@@ -382,7 +382,7 @@ function GenericCache({ kind }: { kind: string }) {
                     {formatDateTime(e.fetched_at)}
                     {e.stale && <span className="muted"> {t("admin.stale")}</span>}
                   </td>
-                  <td>{e.workspace_count ?? "–"}</td>
+                  <td>{e.set_count ?? "–"}</td>
                 </tr>
               ))}
             </tbody>

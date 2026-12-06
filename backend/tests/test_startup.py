@@ -19,8 +19,8 @@ async def test_startup_applies_migrations():
                 " letterboxd_activity_sync,"
                 " action_cinemas, actions,"
                 " kinoheld_cinemas, letterboxd_lists,"
-                " workspace_letterboxd_users, letterboxd_users,"
-                " workspace_members, workspaces, oidc_flows, user_identities,"
+                " set_letterboxd_users, letterboxd_users,"
+                " set_members, sets, oidc_flows, user_identities,"
                 " sessions, invites, users,"
                 " alembic_version CASCADE"
             )

@@ -13,10 +13,10 @@ be resolved in the spec before they are implemented.
 | Document | Content |
 | --- | --- |
 | [auth.md](auth.md) | Login methods (password, OIDC), connections, profile |
-| [workspace.md](workspace.md) | The central concept: a Workspace, its ownership and roles |
-| [letterboxd-users.md](letterboxd-users.md) | Letterboxd users tracked by a Workspace |
-| [channels.md](channels.md) | How a Workspace communicates (outbound) |
-| [actions.md](actions.md) | Actions: what a Workspace does, and the predefined action types |
+| [set.md](set.md) | The central concept: a Set, its ownership and roles |
+| [letterboxd-users.md](letterboxd-users.md) | Letterboxd users tracked by a Set |
+| [channels.md](channels.md) | How a Set communicates (outbound) |
+| [actions.md](actions.md) | Actions: what a Set does, and the predefined action types |
 | [worker.md](worker.md) | The background worker, the task queue and the scheduler |
 | [integrations.md](integrations.md) | Rules for external services and our own API clients |
 | [caching.md](caching.md) | How external data is cached in the database |
@@ -27,16 +27,16 @@ be resolved in the spec before they are implemented.
 
 ## Terminology
 
-- **App user**: a person with a login to this web app. Invite-only. Manages Workspaces.
-- **Workspace**: a named bundle of configuration that does things: it has members, Letterboxd users,
-  channels and actions. All business logic runs inside a Workspace.
-- **Member**: an app user bound to a Workspace with a role (Manager or Viewer).
-- **Letterboxd user**: a Letterboxd account observed by a Workspace. Unrelated to app users.
-- **Channel**: an outbound destination for messages of a Workspace.
-- **Action**: an instance of a predefined action type, configured within a Workspace.
+- **App user**: a person with a login to this web app. Invite-only. Manages Sets.
+- **Set**: a named bundle of configuration that does things: it has members, Letterboxd users,
+  channels and actions. All business logic runs inside a Set.
+- **Member**: an app user bound to a Set with a role (Manager or Viewer).
+- **Letterboxd user**: a Letterboxd account observed by a Set. Unrelated to app users.
+- **Channel**: an outbound destination for messages of a Set.
+- **Action**: an instance of a predefined action type, configured within a Set.
 
 ## Key principle
 
-App users only **set up and manage** Workspaces. The actual business logic and all Letterboxd data
-handling happen in the Workspaces. App users and Letterboxd users are entirely independent concepts and
+App users only **set up and manage** Sets. The actual business logic and all Letterboxd data
+handling happen in the Sets. App users and Letterboxd users are entirely independent concepts and
 are never linked.

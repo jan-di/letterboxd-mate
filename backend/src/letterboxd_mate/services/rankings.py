@@ -1,6 +1,6 @@
 """Rankings and next unwatched films with shared fetching (docs/spec/caching.md).
 
-Everything here is keyed by the remote source, never by workspace or action: whoever needs the
+Everything here is keyed by the remote source, never by set or action: whoever needs the
 data first fetches it, the others reuse it. Callers own the transaction.
 """
 
