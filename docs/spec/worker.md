@@ -138,5 +138,17 @@ one.
 
 ## Observability
 
+### Metrics
+
+If `MATE_METRICS_TOKEN` is set, the API serves `GET /metrics` for Prometheus (OpenMetrics when the
+`Accept` header asks for it); without the setting there is no such endpoint. Requests need
+`Authorization: Bearer <token>` (compared in constant time), otherwise they get 401. The metrics are
+the API's own HTTP counters (labelled by route template, never by raw path) plus state read from the
+database at scrape time: database reachability, the worker heartbeat (age, start time, alive), tasks by
+queue and status, the age of the oldest due pending task, failures in the last hour, and counts of
+users, Sets, Letterboxd users, messages, actions and channels. The worker has no port; it is
+monitored through its heartbeat and queue, so no data is lost between processes. If the database cannot
+be queried, only `mate_db_up 0` is emitted.
+
 Admins see all tasks in the [admin area](admin.md#tasks). The worker logs one line per task start,
 finish and failure (type, queue, id, duration; never the payload).

@@ -37,6 +37,7 @@ x-app: &app
     MATE_LETTERBOXD_CLIENT_SECRET: ${MATE_LETTERBOXD_CLIENT_SECRET:-}
     MATE_TELEGRAM_BOT_TOKEN: ${MATE_TELEGRAM_BOT_TOKEN:-}
     MATE_TELEGRAM_BOT_NAME: ${MATE_TELEGRAM_BOT_NAME:-Letterboxd Mate}
+    MATE_METRICS_TOKEN: ${MATE_METRICS_TOKEN:-}   # empty: no /metrics endpoint
 
 services:
   db:
@@ -67,6 +68,12 @@ services:
   app:
     <<: *app
     command: ["mate", "serve"]
+    healthcheck:   # GET /api/health (also queries the database); the same as the image's own
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8000/api/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s   # includes the migrations
     ports:
       - "127.0.0.1:8000:8000"   # reverse proxy on the host; never expose directly
     depends_on:

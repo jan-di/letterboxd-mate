@@ -1,15 +1,17 @@
 import asyncio
+import hmac
 import logging
+import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 from urllib.parse import urlparse
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from sqlalchemy import text
 
-from . import migrate
+from . import metrics, migrate
 from .api import (
     routes_actions,
     routes_admin,
@@ -110,6 +112,26 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             response.headers["Strict-Transport-Security"] = "max-age=31536000"
         return response
 
+    app.state.http_metrics = metrics.HttpMetrics()
+
+    @app.middleware("http")
+    async def count_requests(request: Request, call_next):
+        started = time.perf_counter()
+        status = 500
+        try:
+            response = await call_next(request)
+            status = response.status_code
+            return response
+        finally:
+            # The route template, never the raw path: bounded label values.
+            route = request.scope.get("route")
+            app.state.http_metrics.observe(
+                request.method,
+                getattr(route, "path", "unmatched"),
+                status,
+                time.perf_counter() - started,
+            )
+
     @app.exception_handler(RequestValidationError)
     async def validation_error(request: Request, exc: RequestValidationError):
         # One error shape for the whole API: {"detail": "<field>: <message>; ..."}
@@ -123,6 +145,27 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         async with request.app.state.sessionmaker() as db:
             await db.execute(text("SELECT 1"))
         return {"status": "ok"}
+
+    if settings.metrics_token is not None:
+        token = settings.metrics_token.get_secret_value().encode()
+
+        @app.get("/metrics", include_in_schema=False)
+        async def metrics_endpoint(request: Request):
+            scheme, _, given = request.headers.get("authorization", "").partition(" ")
+            if scheme.lower() != "bearer" or not hmac.compare_digest(given.strip().encode(), token):
+                return JSONResponse(
+                    {"detail": "Invalid or missing metrics token"},
+                    status_code=401,
+                    headers={"WWW-Authenticate": "Bearer"},
+                )
+            async with request.app.state.sessionmaker() as db:
+                state = await metrics.collect_state(db)
+            body, content_type = metrics.render(
+                request.app.state.http_metrics, state, request.headers.get("accept")
+            )
+            return Response(
+                body, media_type=content_type.split(";")[0], headers={"Content-Type": content_type}
+            )
 
     app.include_router(routes_admin.router)
     app.include_router(routes_auth.router)

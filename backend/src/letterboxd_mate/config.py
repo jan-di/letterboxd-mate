@@ -38,6 +38,9 @@ class Settings(BaseSettings):
     task_retention_days: int = 30
     message_retention_days: int = 90
 
+    # Bearer token for GET /metrics (Prometheus). Unset: the endpoint does not exist.
+    metrics_token: SecretStr | None = None
+
     # Directory with the built frontend. If set and present, the API serves it too.
     static_dir: Path | None = None
 
@@ -59,6 +62,12 @@ class Settings(BaseSettings):
             if v.startswith(prefix):
                 return "postgresql+asyncpg://" + v.removeprefix(prefix)
         return v
+
+    @field_validator("metrics_token")
+    @classmethod
+    def _blank_is_no_token(cls, v: SecretStr | None) -> SecretStr | None:
+        # `MATE_METRICS_TOKEN=` in an .env file means: metrics disabled.
+        return v if v is not None and v.get_secret_value().strip() else None
 
     @field_validator("telegram_bot_name")
     @classmethod

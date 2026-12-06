@@ -19,6 +19,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `GET /metrics` serves Prometheus/OpenMetrics metrics (API requests, database, worker heartbeat and backlog, tasks,
+  inventory), protected by a bearer token. Enabled by setting `MATE_METRICS_TOKEN`.
+- The compose file defines Docker health checks for both the app (`/api/health`) and the worker
+  (`mate worker --check`); the image's health check now has a start period.
+
 - A film a user logs in their diary that is their announced next unwatched film of a tracked list now triggers an
   immediate re-evaluation of that tracking instead of waiting for the hourly run.
 - The **cinema program** action now runs (hourly): it reads the program of the cinema from Kinoheld, matches its films

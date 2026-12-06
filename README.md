@@ -42,7 +42,28 @@ API first (it waits up to a minute for the schema). In development run `uv run m
 another terminal. Admins see the worker's heartbeat and all tasks under *Admin → Tasks*;
 `mate worker --check` exits 0 if the worker is alive and 1 otherwise, which makes it the container
 health check of the worker (e.g. `HEALTHCHECK --start-period=60s CMD mate worker --check`, or the
-equivalent in your orchestrator).
+equivalent in your orchestrator). The image's built-in health check is the API's (`GET /api/health`, which
+also queries the database), so the worker container must override it; [docker/compose.yml](docker/compose.yml)
+sets both.
+
+### Monitoring
+
+With `MATE_METRICS_TOKEN` set the API serves `GET /metrics` (OpenMetrics if the scraper asks for it, else the
+Prometheus text format):
+
+```yaml
+scrape_configs:
+  - job_name: letterboxd-mate
+    authorization: {credentials: "<MATE_METRICS_TOKEN>"}   # sent as a Bearer token
+    static_configs: [{targets: ["localhost:8000"]}]
+```
+
+It exposes the API's HTTP request counts and durations (`mate_http_*`, by route template) and, read from the
+database on each scrape, the state of the whole system including the worker, which has no port of its own:
+`mate_db_up`, `mate_worker_up`, `mate_worker_heartbeat_age_seconds`, `mate_tasks{queue,status}`,
+`mate_tasks_oldest_due_age_seconds` (worker backlog), `mate_tasks_failed_last_hour`, and inventory gauges
+(`mate_users`, `mate_sets`, `mate_actions`, `mate_channels`, ...). Sensible alerts: `mate_worker_up == 0`,
+`mate_db_up == 0`, a growing `mate_tasks_oldest_due_age_seconds`.
 
 `mate invite create` prints a one-time link (`<MATE_PUBLIC_URL>/register?token=…`). The invitee
 chooses their own username and password there, or registers with single sign-on (OIDC), depending on the
@@ -77,6 +98,7 @@ All via `MATE_*` environment variables (a `backend/.env` file is read in develop
 | `MATE_STATIC_DIR` | unset | Built frontend; set to `/app/static` in the image |
 | `MATE_LETTERBOXD_CLIENT_ID`, `MATE_LETTERBOXD_CLIENT_SECRET` | unset | Letterboxd API credentials (client credentials flow); without them, adding Letterboxd users is unavailable |
 | `MATE_KINOHELD_URL` | `https://next-live.kinoheld.de/graphql` | Kinoheld GraphQL endpoint (no credentials needed) |
+| `MATE_METRICS_TOKEN` | unset | Enables `GET /metrics` (Prometheus/OpenMetrics) for scrapers sending `Authorization: Bearer <token>`; unset, the endpoint does not exist. Use a long random value, e.g. `openssl rand -hex 32` |
 | `MATE_TELEGRAM_BOT_TOKEN` | unset | The app's one Telegram bot (from @BotFather), used by the API and the worker. Without it Telegram channels cannot be added. Only the worker polls its updates, and only while a channel is being connected; do not run another process that polls the same bot |
 | `MATE_TELEGRAM_BOT_NAME` | `Letterboxd Mate` | Display name of the bot (max. 64 characters); a name set in @BotFather is overwritten. The worker sets the rest of the bot's profile (picture, descriptions incl. `MATE_PUBLIC_URL`, commands, no default admin rights) on every start, so use a bot of its own per environment |
 
