@@ -129,19 +129,4 @@ class CinemaMatch(MessageData):
     rating: float | None = None  # watched: the user's stars (0.5-5), if rated
 
 
-class ActionFailed(MessageData):
-    """An action's run failed after one that worked (or the first run failed)."""
-
-    TYPE: ClassVar[str] = "action_failed"
-    VERSION: ClassVar[int] = 1
-
-    action_type: Literal["cinema_program", "activity", "track_list", "track_dynamic_list"]
-    name: str | None = None  # the cinema's or the list's name
-    sort: str | None = None  # dynamic lists only, as in SourceRef
-    limit: int | None = None
-    error: str
-
-
-TYPES: dict[str, type[MessageData]] = {
-    m.TYPE: m for m in (NextUnwatched, Activity, CinemaMatch, ActionFailed)
-}
+TYPES: dict[str, type[MessageData]] = {m.TYPE: m for m in (NextUnwatched, Activity, CinemaMatch)}

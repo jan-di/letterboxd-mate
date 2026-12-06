@@ -92,7 +92,6 @@ const de: Record<Key, string> = {
   "feed.tomorrow": "morgen",
   "feed.inDays": "in {n} Tagen",
   "feed.also": "auch {days}",
-  "feed.kind.action_failed": "Aktion fehlgeschlagen",
   "feed.in": "in",
   "feed.nextIn": "als Nächstes in",
   "feed.enlargePoster": "Poster von {film} vergrößern",

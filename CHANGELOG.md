@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Removed
+
+- A failed run of an action no longer sends a message to the channels of the Set. The failure stays visible in the
+  action's status and in the worker log.
+
 ### Changed
 
 - Workspaces are now called **Sets** (UI, API under `/api/sets`, database, Telegram messages, specs). Existing data is

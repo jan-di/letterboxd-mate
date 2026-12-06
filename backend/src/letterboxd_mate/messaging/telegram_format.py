@@ -14,7 +14,6 @@ from telegram.helpers import escape_markdown
 
 from ..markup import safe_html
 from .types import (
-    ActionFailed,
     Activity,
     ActivityFilm,
     CinemaMatch,
@@ -83,11 +82,6 @@ TEXTS: dict[str, dict[str, str]] = {
         "ranks.lists": "📂 Appears in tracked lists:",
         "ranks.films": "🎬 Appears in tracked films:",
         "order": "by {order}",
-        "failed": "⚠️ The action {action} failed:",
-        "action.cinema_program": "Cinema program",
-        "action.activity": "Activity",
-        "action.track_list": "Track list",
-        "action.track_dynamic_list": "Track dynamic list",
         "cinema.intro": "🎟️ A film on {name}'s watchlist is on the cinema program:",
         "cinema.watched": (
             "🎟️ {name} has watched this film{rating} and it is on the cinema program again:"
@@ -134,11 +128,6 @@ TEXTS: dict[str, dict[str, str]] = {
         "ranks.lists": "📂 Kommt in beobachteten Listen vor:",
         "ranks.films": "🎬 Kommt in beobachteten Filmen vor:",
         "order": "{order}",
-        "failed": "⚠️ Die Aktion {action} ist fehlgeschlagen:",
-        "action.cinema_program": "Kinoprogramm",
-        "action.activity": "Aktivität",
-        "action.track_list": "Liste beobachten",
-        "action.track_dynamic_list": "Dynamische Liste beobachten",
         "cinema.intro": "🎟️ Ein Film auf der Watchlist von {name} steht im Kinoprogramm:",
         "cinema.watched": (
             "🎟️ {name} hat diesen Film gesehen{rating} und er steht wieder im Kinoprogramm:"
@@ -218,8 +207,6 @@ def render(data: MessageData, lang: str = DEFAULT_LANGUAGE) -> list[ChatMessage]
         return next_unwatched(data, lang)
     if isinstance(data, CinemaMatch):
         return cinema_match(data, lang)
-    if isinstance(data, ActionFailed):
-        return action_failed(data, lang)
     raise ValueError(f"No Telegram presentation for message type {data.TYPE!r}")
 
 
@@ -307,18 +294,6 @@ def cinema_match(m: CinemaMatch, lang: str = DEFAULT_LANGUAGE) -> list[ChatMessa
     mark_new = any(c.new for c in m.cinemas) and not all(c.new for c in m.cinemas)
     cinemas = "\n\n".join(_showing_lines(c, m.when, lang, mark_new) for c in m.cinemas)
     return [first, ChatMessage(cinemas, MARKDOWN, silent=True, no_preview=True)]
-
-
-# --- action failed -------------------------------------------------------------------------
-
-
-def action_failed(m: ActionFailed, lang: str = DEFAULT_LANGUAGE) -> list[ChatMessage]:
-    label = tr(lang, f"action.{m.action_type}")
-    detail = m.name or (_order_name(m.sort, lang) if m.sort else None)
-    if detail:
-        label += f": {detail}"
-    text = tr(lang, "failed", action=f"*{esc(label)}*") + "\n" + f"_{esc(m.error)}_"
-    return [ChatMessage(text, MARKDOWN)]
 
 
 # --- activity ----------------------------------------------------------------------------

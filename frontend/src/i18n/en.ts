@@ -89,7 +89,6 @@ const en = {
   "feed.tomorrow": "tomorrow",
   "feed.inDays": "in {n} days",
   "feed.also": "also {days}",
-  "feed.kind.action_failed": "Action failed",
   "feed.in": "in",
   "feed.nextIn": "next up in",
   "feed.enlargePoster": "Enlarge the poster of {film}",

@@ -27,11 +27,9 @@ Every action remembers its **last run**: when it was, whether it worked and, if 
 A run works if it could handle all its users; it fails if Letterboxd could not be reached (the
 task is retried, and the failure is recorded for each attempt) or if data could not be read
 (for example the list no longer exists, or a user is private; the error names the user). A later
-successful run replaces it. When a run fails and the run before did not (or there was none), the
-action also sends an [`action_failed` message](channels.md#message-types) to the channels of the
-Set; while it keeps failing this is not repeated, so a retry or the next scheduled run does
-not flood the channels. Failures that are not Letterboxd's own errors show a generic error: details
-stay in the worker's log. Recovery sends nothing. Runs that do nothing (disabled action, no users, *Track next
+successful run replaces it. A failure is only shown in the status and written to the worker's log;
+it is **not** sent to the channels, whose recipients cannot act on it. Failures that are not
+Letterboxd's own errors show a generic error: details stay in the worker's log. Runs that do nothing (disabled action, no users, *Track next
 unwatched film* off) record nothing. The UI shows it in the block like the
 [last send attempt of a channel](channels.md#test-message).
 

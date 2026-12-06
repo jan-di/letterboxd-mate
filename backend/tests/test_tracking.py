@@ -373,13 +373,8 @@ async def test_unreadable_user_is_skipped_not_fatal(db, lb):
     await db.refresh(action)
     assert action.last_ok is False and "private" in (action.last_error or "")
     assert action.last_attempt_at is not None
-    failed = [m for m in await messages_of(db, ws) if m.type == "action_failed"]
-    assert len(failed) == 1 and failed[0].payload["error"] == action.last_error
-    # still failing: not announced again
-    await age_window(db)
-    await tracking.run(db, lb, action.id)
-    await db.commit()
-    assert len([m for m in await messages_of(db, ws) if m.type == "action_failed"]) == 1
+    # the failure is not sent to the channels
+    assert [m.type for m in await messages_of(db, ws)] == ["next_unwatched"]
 
 
 async def test_successful_run_records_ok(db, lb):

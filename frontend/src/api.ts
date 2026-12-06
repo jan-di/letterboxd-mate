@@ -220,15 +220,6 @@ export interface CinemaMatch {
   }[];
 }
 
-/** The data of an `action_failed` message (docs/spec/channels.md#message-types). */
-export interface ActionFailed {
-  action_type: ActionType;
-  name?: string; // the cinema or list
-  sort?: ListSort; // dynamic lists
-  limit?: number;
-  error: string;
-}
-
 /** The data of an `activity` message (docs/spec/channels.md#message-types). */
 export interface ActivityMessage {
   kind: "diary" | "review" | "watchlist" | "like" | "rating";

@@ -64,7 +64,6 @@ the Dashboard).
   playing (for `watched`: that the user has watched it, with their rating, and it is back), then the standard film block with statistics, then the cinemas: each with its name
   (linked to Kinoheld) and city, a "new" tag where applicable, the next showtime (day and time,
   with "today", "tomorrow" or "in N days"), the number of showtimes and the weekdays it runs on.
-- **`action_failed` frame**: the action's type (and its cinema or list), the error and the time.
 - **`activity` frame**: a label for the kind (diary, review, watchlist, like, rating), the poster,
   the sentence ("<user> added to <their> diary"; the possessive comes from the user's Letterboxd
   pronoun, in German derived from its subject he/she, "their" otherwise),
