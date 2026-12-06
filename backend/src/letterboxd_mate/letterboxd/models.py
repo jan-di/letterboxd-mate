@@ -42,6 +42,13 @@ class MemberSummary(BaseModel):
         return self.avatar.best_url() if self.avatar else None
 
 
+class Link(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    type: str = ""
+    url: str = ""
+
+
 class ListSummary(BaseModel):
     model_config = ConfigDict(extra="ignore", populate_by_name=True)
 
@@ -51,6 +58,12 @@ class ListSummary(BaseModel):
     owner: MemberSummary
     # Changes whenever the list changes (None if the API does not say); kept as text.
     version: str | None = None
+    # The list's letterboxd.com page (the API's `links` entry of type `letterboxd`).
+    links: list[Link] = []
+
+    @property
+    def site_url(self) -> str | None:
+        return next((link.url for link in self.links if link.type == "letterboxd"), None)
 
     @field_validator("version", mode="before")
     @classmethod

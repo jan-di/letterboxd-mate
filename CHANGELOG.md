@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Lists can also be added with a `letterboxd.com/<user>/list/<name>/` link, not only `boxd.it` share links.
+
+### Fixed
+
+- Searching lists by name returned no results.
+
 ### Changed
 
 - The "Disconnect" button for an SSO connection is disabled when it is the only way to log in.

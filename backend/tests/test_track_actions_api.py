@@ -16,6 +16,12 @@ def a_list(lid="abc12", name="Top 10", films=10, owner="alice") -> ListSummary:
             "name": name,
             "filmCount": films,
             "owner": {"id": "o1", "username": owner, "displayName": owner.title()},
+            "links": [
+                {
+                    "type": "letterboxd",
+                    "url": f"https://letterboxd.com/{owner}/list/{name.lower().replace(' ', '-')}/",
+                }
+            ],
         }
     )
 
@@ -68,10 +74,22 @@ async def make(c, ws, type_, **ids):
 
 
 def test_parse_list_url():
-    assert parse_list_url("https://boxd.it/abc12") == "abc12"
-    assert parse_list_url("boxd.it/abc12/") == "abc12"
+    assert parse_list_url("https://boxd.it/abc12") == ("lid", "abc12")
+    assert parse_list_url("boxd.it/abc12/") == ("lid", "abc12")
+    assert parse_list_url("https://letterboxd.com/Official/list/Top-250/") == (
+        "site",
+        "official",
+        "top-250",
+    )
+    assert parse_list_url("letterboxd.com/official/list/top-250/detail/") == (
+        "site",
+        "official",
+        "top-250",
+    )
     for bad in (
-        "https://letterboxd.com/alice/list/top-10/",
+        "https://letterboxd.com/alice/",
+        "https://letterboxd.com/alice/films/",
+        "https://evil.example/alice/list/top-10/",
         "https://boxd.it/",
         "https://boxd.it/a/b",
         "https://boxd.it.evil.example/abc12",
@@ -192,9 +210,16 @@ async def test_list_selector_search_and_resolve(app, db, fake):
         base(ws, "/letterboxd-lists/resolve"), json={"url": "https://boxd.it/def34"}
     )
     assert r.status_code == 200 and r.json()["name"] == "Top 100 Horror"
+    r = await alice.post(
+        base(ws, "/letterboxd-lists/resolve"),
+        json={"url": "https://letterboxd.com/Bob/list/top-100-horror/"},
+    )
+    assert r.status_code == 200 and r.json()["id"] == "def34"
     for bad, code in (
         ("https://boxd.it/nope", 404),
-        ("https://letterboxd.com/bob/list/top-100-horror/", 422),
+        ("https://letterboxd.com/alice/list/top-100-horror/", 404),  # wrong owner
+        ("https://letterboxd.com/bob/list/unknown/", 404),
+        ("https://letterboxd.com/bob/", 422),
     ):
         r = await alice.post(base(ws, "/letterboxd-lists/resolve"), json={"url": bad})
         assert r.status_code == code, bad

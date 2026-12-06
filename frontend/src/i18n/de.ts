@@ -176,7 +176,7 @@ const de: Record<Key, string> = {
   "list.by": "von {owner}",
   "list.films": "{count} Filme",
   "list.selectorTitle": "Letterboxd-Liste verfolgen",
-  "list.placeholder": "Listenname oder ein Link wie boxd.it/abc12",
+  "list.placeholder": "Listenname oder Link (boxd.it oder letterboxd.com)",
   "list.find": "Suchen",
   "list.select": "Auswählen",
   "list.confirm": "Diese Liste verwenden?",

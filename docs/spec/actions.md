@@ -241,8 +241,8 @@ Configuration:
   The selector is only available to Managers (it consumes API quota):
   - **One field.** Either a **link** (`https://boxd.it/<id>`; the path is the list's Letterboxd
     id) which is resolved on submit, or a **name** (at least 2 characters) which is searched as
-    you type. Other links (e.g. `letterboxd.com/<user>/list/<slug>/`) cannot be resolved through
-    the API and are rejected with a hint to use the share link or the search.
+    you type. A `letterboxd.com/<user>/list/<slug>/` link is resolved through the API search
+    ([details](letterboxd-api.md#lists)); other links are rejected with a hint.
   - Each result shows the list's name, owner and number of films. The manager picks one result;
     it is shown for confirmation before the action is created.
 - **Track next unwatched film** (checkbox): announce the next film of the list that an active

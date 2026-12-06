@@ -173,7 +173,7 @@ const en = {
   "list.by": "by {owner}",
   "list.films": "{count} films",
   "list.selectorTitle": "Track a Letterboxd list",
-  "list.placeholder": "List name, or a link like boxd.it/abc12",
+  "list.placeholder": "List name, or a boxd.it or letterboxd.com link",
   "list.find": "Find",
   "list.select": "Select",
   "list.confirm": "Use this list?",

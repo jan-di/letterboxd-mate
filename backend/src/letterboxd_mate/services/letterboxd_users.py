@@ -125,7 +125,9 @@ async def resolve_url(db: AsyncSession, client: LetterboxdClient, raw: str) -> L
         try:
             value = await client.member_id_for_username(value)
         except LetterboxdNotFound:
-            raise NotFound("No such Letterboxd user.") from None
+            raise NotFound(
+                "That user was not found. Please provide a boxd.it link of the profile instead."
+            ) from None
     return await get_profile(db, client, value)
 
 

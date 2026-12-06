@@ -187,7 +187,8 @@ class LetterboxdClient:
             {
                 "input": query,
                 "include": "ListSearchItem",
-                "searchMethod": "Autocomplete",
+                # Autocomplete returns no lists at all (verified against the live API).
+                "searchMethod": "FullText",
                 "perPage": limit,
             },
         )

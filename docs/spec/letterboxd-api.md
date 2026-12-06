@@ -76,12 +76,15 @@ Needed by the [Track list](actions.md#track-list) action (list selector).
 
 - `GET /list/{id}` returns a list; the client keeps its `ListSummary` fields: id, name, number of
   films (`filmCount`) and owner (a `MemberSummary`).
-- `GET /search?input=...&include=ListSearchItem&searchMethod=Autocomplete` searches lists; each
+- `GET /search?input=...&include=ListSearchItem&searchMethod=FullText` searches lists (`Autocomplete` returns no lists, verified); each
   result carries `{score, list}` where `list` is a `ListSummary`.
 - `https://boxd.it/<id>`: the path **is** the list's Letterboxd id, like for members. The backend
-  checks that the id is a list (`GET /list/{id}`, 404 otherwise). `letterboxd.com/<user>/list/<slug>/`
-  links cannot be resolved through the API (the website refuses automated requests) and are not
-  accepted.
+  checks that the id is a list (`GET /list/{id}`, 404 otherwise). `https://letterboxd.com/<user>/list/<slug>/`
+  links are resolved like profile URLs, through the API search (the website refuses automated
+  requests): search lists for the words of the slug, keep the results owned by that username, and fetch
+  them (`GET /list/{id}`, up to 5; search results carry no `links`) to take the one whose
+  `letterboxd` link has exactly that username and slug (case-insensitive). If the search
+  does not return it, the link is reported as not found with the hint to provide a `boxd.it` link.
 - A list snapshot (id, name, owner username and display name, number of films) is cached per
   [caching.md](caching.md).
 
