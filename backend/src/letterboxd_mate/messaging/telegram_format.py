@@ -273,7 +273,9 @@ def _distance(c: CinemaShowing, when, lang: str) -> str:
 
 def _showing_lines(c: CinemaShowing, when, lang: str, mark_new: bool) -> str:
     out = ("🆕 " if mark_new and c.new else "") + "📍 " + link(esc(c.name), c.url)
-    out += esc(f" · {c.city}") + "\n"
+    if c.city.casefold() not in c.name.casefold():
+        out += esc(f" · {c.city}")
+    out += "\n"
     first = c.next_show
     out += esc(f"▶ {_day(first, lang)}, {first:%H:%M}{_distance(c, when, lang)}")
     # Further days within a week of the first one, as weekdays.

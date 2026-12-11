@@ -110,7 +110,9 @@ function CinemaMatchBody({ data, when }: { data: CinemaMatch; when: string }) {
               <a href={c.url} target="_blank" rel="noreferrer">
                 {c.name}
               </a>
-              <span className="muted"> · {c.city}</span>
+              {!c.name.toLowerCase().includes(c.city.toLowerCase()) && (
+                <span className="muted"> · {c.city}</span>
+              )}
               {mixed && c.new && <span className="chip new-tag">{t("feed.new")}</span>}
               <br />
               <span>▶ {showtime(c)}</span>

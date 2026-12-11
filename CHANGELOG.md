@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Messages no longer repeat the city after the cinema name when the name already contains it.
 - Cinema program: a film that is missing from a cinema's Kinoheld program for a short time (24 hours by default, `MATE_CINEMA_REMOVAL_GRACE_HOURS`) no longer counts as gone, so it is not announced again when it reappears.
 
 ### Fixed
