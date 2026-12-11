@@ -389,6 +389,60 @@ async def test_gone_is_silent_and_coming_back_is_announced_again(db, kh, lb):
     assert len(await messages_of(db, ws)) == 2
 
 
+async def test_a_short_gap_in_the_program_is_not_a_departure(db, kh, lb):
+    ws = await make_set(db)
+    action = await add_cinema_action(db, ws)
+    kh.programs["C1"] = [kfilm("1")]
+    lb.watchlists["U1"] = ["heat"]
+    await db.commit()
+    grace = timedelta(hours=24)
+
+    async def go() -> int:
+        n = await cinema_program.run(db, kh, lb, action.id, grace=grace)
+        await db.commit()
+        return n
+
+    assert await go() == 1
+    kh.programs["C1"] = []  # Kinoheld drops the film for a moment...
+    await age_caches(db)
+    assert await go() == 0
+    assert await states_of(db, ws) == {("U1", "heat"): ["C1"]}  # kept within the grace
+    kh.programs["C1"] = [kfilm("1")]  # ...and it is back
+    await age_caches(db)
+    assert await go() == 0
+    assert len(await messages_of(db, ws)) == 1
+    state = (await db.scalars(select(CinemaFilmState))).one()
+    assert state.gone_since == {}
+
+
+async def test_a_gap_longer_than_the_grace_period_is_a_departure(db, kh, lb):
+    ws = await make_set(db)
+    action = await add_cinema_action(db, ws)
+    kh.programs["C1"] = [kfilm("1")]
+    lb.watchlists["U1"] = ["heat"]
+    await db.commit()
+    grace = timedelta(hours=24)
+
+    async def go() -> int:
+        n = await cinema_program.run(db, kh, lb, action.id, grace=grace)
+        await db.commit()
+        return n
+
+    assert await go() == 1
+    kh.programs["C1"] = []
+    await age_caches(db)
+    assert await go() == 0
+    state = (await db.scalars(select(CinemaFilmState))).one()
+    state.gone_since = {"C1": (datetime.now(UTC) - timedelta(hours=25)).isoformat()}
+    await db.commit()
+    await age_caches(db)
+    assert await go() == 0
+    assert await states_of(db, ws) == {}  # the grace has passed
+    kh.programs["C1"] = [kfilm("1")]
+    await age_caches(db)
+    assert await go() == 1
+
+
 async def test_a_new_cinema_is_announced_with_all_cinemas_and_marks_the_new_one(db, kh, lb):
     ws = await make_set(db)
     a = await add_cinema_action(db, ws, "C1", "Babylon")

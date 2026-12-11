@@ -13,6 +13,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
@@ -341,6 +342,11 @@ class CinemaFilmState(Base):
     # `watchlist` (announced for) or `watched` (seen in); see docs/spec/actions.md.
     source: Mapped[str] = mapped_column(String(16), primary_key=True, default="watchlist")
     cinema_ids: Mapped[list[str]] = mapped_column(ARRAY(String(32)))
+    # Cinemas of `cinema_ids` that no longer show the film, since when (ISO time): they are kept
+    # for the removal grace period, so a short gap in the program is not a departure.
+    gone_since: Mapped[dict[str, str]] = mapped_column(
+        JSONB, default=dict, server_default=text("'{}'::jsonb")
+    )
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 

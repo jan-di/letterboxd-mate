@@ -102,6 +102,7 @@ All via `MATE_*` environment variables (a `backend/.env` file is read in develop
 | `MATE_STATIC_DIR` | unset | Built frontend; set to `/app/static` in the image |
 | `MATE_LETTERBOXD_CLIENT_ID`, `MATE_LETTERBOXD_CLIENT_SECRET` | unset | Letterboxd API credentials (client credentials flow); without them, adding Letterboxd users is unavailable |
 | `MATE_KINOHELD_URL` | `https://next-live.kinoheld.de/graphql` | Kinoheld GraphQL endpoint (no credentials needed) |
+| `MATE_CINEMA_REMOVAL_GRACE_HOURS` | 24 | How long a film may be missing from a cinema's Kinoheld program before the cinema program action treats it as gone (a film that comes back within that time is not announced again). 0 = off |
 | `MATE_METRICS_TOKEN` | unset | Enables `GET /metrics` (Prometheus/OpenMetrics) for scrapers sending `Authorization: Bearer <token>`; unset, the endpoint does not exist. Use a long random value, e.g. `openssl rand -hex 32` |
 | `MATE_TELEGRAM_BOT_TOKEN` | unset | The app's one Telegram bot (from @BotFather), used by the API and the worker. Without it Telegram channels cannot be added. Only the worker polls its updates, and only while a channel is being connected; do not run another process that polls the same bot |
 | `MATE_TELEGRAM_BOT_NAME` | `Letterboxd Mate` | Display name of the bot (max. 64 characters); a name set in @BotFather is overwritten. The worker sets the rest of the bot's profile (picture, descriptions incl. `MATE_PUBLIC_URL`, commands, no default admin rights) on every start, so use a bot of its own per environment |

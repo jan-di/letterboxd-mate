@@ -178,6 +178,15 @@ Configuration:
     program could not be read, its action is disabled or the user is not active for it) is kept
     as it was.
   
+  - **Removal grace period**: a cinema that stops showing a film stays in the state (as if the
+    film still played there) for the grace period, **24 hours** by default
+    (`MATE_CINEMA_REMOVAL_GRACE_HOURS`, 0 = off). A film that is missing from a program only
+    briefly (Kinoheld sometimes drops it for a run or two) is therefore not announced again when
+    it is back; only a removal that lasts longer than the grace period counts. The cinema is
+    kept in the state with the time it was first missing; it leaves the state when the grace
+    period has passed, and the time is forgotten when the film shows up again. This applies to
+    both sources.
+
   The state is saved in the same transaction as the messages, so a repeated run neither loses nor
   duplicates them. The first run announces what is on right now (there is no baseline: the result
   is the short list of watchlist films that play, not the whole history).

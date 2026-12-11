@@ -8,7 +8,7 @@ transaction.
 import logging
 import uuid
 from dataclasses import dataclass, field
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -137,10 +137,14 @@ async def _advance(
     source: str,
     covered: set[str],
     playing: dict[str, dict[str, TurnCinema]],
+    now: datetime,
+    grace: timedelta,
 ) -> dict[str, set[str]]:
     """Move the state of one source of one user to what the turn saw (`playing`: film id -> the
     covered cinemas that show it) and return, per film, what the state was before. What the turn
-    did not cover stays as it was; a film shown nowhere loses its state."""
+    did not cover stays as it was; a film shown nowhere loses its state. A covered cinema that
+    stopped showing the film stays in the state for `grace` (so a short gap in the program is
+    not a departure); it counts as before for the announcement."""
     known = {f for (u, f, src) in states if u == user_id and src == source}
     before_of: dict[str, set[str]] = {}
     for film_id in playing.keys() | known:
@@ -148,7 +152,15 @@ async def _advance(
         state = states.get((user_id, film_id, source))
         before = set(state.cinema_ids) if state else set()
         before_of[film_id] = before
-        after = set(now_in) | (before - covered)
+        gone = dict(state.gone_since or {}) if state else {}
+        kept: set[str] = set()
+        for c in (before & covered) - set(now_in):  # missing now: still within the grace?
+            since = datetime.fromisoformat(gone.get(c) or now.isoformat())
+            if now - since < grace:
+                kept.add(c)
+                gone[c] = since.isoformat()
+        gone = {c: t for c, t in gone.items() if c in kept or c not in covered}
+        after = set(now_in) | (before - covered) | kept
         if after and state is None:
             state = states[(user_id, film_id, source)] = CinemaFilmState(
                 set_id=set_id, letterboxd_id=user_id, film_id=film_id, source=source
@@ -157,6 +169,7 @@ async def _advance(
         if state is not None:
             if after:
                 state.cinema_ids = sorted(after)
+                state.gone_since = gone
             else:
                 await db.delete(state)
                 del states[(user_id, film_id, source)]
@@ -170,6 +183,8 @@ async def _evaluate(
     user: LetterboxdUser,
     covered: dict[str, Covered],
     states: dict[tuple[str, str, str], CinemaFilmState],
+    now: datetime,
+    grace: timedelta,
     force: bool = False,
 ) -> list[Announcement]:
     """What to announce for the user in this turn; updates the state. `force` (a test run):
@@ -189,7 +204,9 @@ async def _evaluate(
             tc = covered[cinema_id].tc
             for film_id in tc.films.keys() & wanted:
                 playing.setdefault(film_id, {})[cinema_id] = tc
-        before_of = await _advance(db, states, set_id, user.id, WATCHLIST, on_watchlist, playing)
+        before_of = await _advance(
+            db, states, set_id, user.id, WATCHLIST, on_watchlist, playing, now, grace
+        )
         for film_id, now_in in playing.items():
             new = set(now_in) if force else set(now_in) - before_of[film_id]
             if new:
@@ -205,7 +222,9 @@ async def _evaluate(
             tc = covered[cinema_id].tc
             for film_id in tc.films:
                 playing.setdefault(film_id, {})[cinema_id] = tc
-        before_of = await _advance(db, states, set_id, user.id, WATCHED, on_watched, playing)
+        before_of = await _advance(
+            db, states, set_id, user.id, WATCHED, on_watched, playing, now, grace
+        )
         for film_id, now_in in playing.items():
             if film_id not in seen or (before_of[film_id] and not force):
                 continue
@@ -227,9 +246,11 @@ async def run(
     action_id: uuid.UUID,
     *,
     force: bool = False,
+    grace: timedelta = timedelta(0),
 ) -> int:
     """One run of a cinema program action. Returns the number of messages it produced. `force`
-    (a test run): announce every current match of the turn, whatever the state was."""
+    (a test run): announce every current match of the turn, whatever the state was. `grace`: how
+    long a film may be missing from a cinema before it counts as gone."""
     action = await db.get(Action, action_id)
     if (
         action is None
@@ -291,7 +312,9 @@ async def run(
                 covered.setdefault(a.cinema_id, Covered(cinemas[a.cinema_id])).add(a)
         try:
             async with db.begin_nested():  # a failing user must not undo the others
-                pending = await _evaluate(db, letterboxd, action, user, covered, states, force)
+                pending = await _evaluate(
+                    db, letterboxd, action, user, covered, states, now, grace, force
+                )
                 pending.sort(
                     key=lambda p: min(tc.films[p.film_id].shows[0] for tc in p.now_in.values())
                 )

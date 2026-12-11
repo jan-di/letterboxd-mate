@@ -44,6 +44,10 @@ class Settings(BaseSettings):
     task_retention_days: int = 30
     message_retention_days: int = 90
 
+    # Cinema program: how long a film may be missing from a cinema's program before it counts as
+    # gone (docs/spec/actions.md#cinema-program-execution). 0 turns the grace period off.
+    cinema_removal_grace_hours: int = 24
+
     # Bearer token for GET /metrics (Prometheus). Unset: the endpoint does not exist.
     metrics_token: SecretStr | None = None
 

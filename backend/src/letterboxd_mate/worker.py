@@ -187,7 +187,12 @@ async def _run_cinema_program(db: AsyncSession, task: Task, ctx: WorkerContext) 
     action_id = uuid.UUID(task.payload["action_id"])
     try:
         n = await cinema_program.run(
-            db, ctx.kinoheld, ctx.letterboxd, action_id, force=bool(task.payload.get("force"))
+            db,
+            ctx.kinoheld,
+            ctx.letterboxd,
+            action_id,
+            force=bool(task.payload.get("force")),
+            grace=timedelta(hours=ctx.settings.cinema_removal_grace_hours),
         )
     except Exception as e:
         await _record_failure(db, action_id, e)
