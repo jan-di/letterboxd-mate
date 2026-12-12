@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-12
+
 ### Changed
 
 - Messages no longer repeat the city after the cinema name when the name already contains it.
@@ -86,6 +88,7 @@ First release.
 - Responses carry a Content-Security-Policy, `X-Frame-Options: DENY`, `nosniff`, a referrer policy and (over HTTPS) HSTS.
 - A warning is logged when `MATE_PUBLIC_URL` is not HTTPS, since session cookies then lack the `Secure` flag.
 
-[Unreleased]: https://github.com/jan-di/letterboxd-mate/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/jan-di/letterboxd-mate/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/jan-di/letterboxd-mate/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/jan-di/letterboxd-mate/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/jan-di/letterboxd-mate/releases/tag/v1.0.0
