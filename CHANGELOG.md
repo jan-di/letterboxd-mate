@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Cinema program: a test run now only checks the cinema of the tested action instead of all cinemas of the Set. Scheduled runs still cover the whole Set.
 - Next unwatched tracking: when a user watches the film that was announced as their next unwatched film, the track actions are now re-evaluated right away in every Set the user is in (before: only in the Set of the Activity action that noticed it), and also when the film was only marked as watched (before: only diary entries).
 
 ## [1.2.0] - 2026-12-12

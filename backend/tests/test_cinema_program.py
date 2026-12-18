@@ -370,6 +370,23 @@ async def test_forced_run_announces_current_matches_again_as_test(db, kh, lb):
     assert await run(db, kh, lb, action) == 0  # and the state is unharmed
 
 
+async def test_forced_run_only_looks_at_its_own_cinema(db, kh, lb):
+    ws = await make_set(db)
+    action = await add_cinema_action(db, ws)
+    other = await add_cinema_action(db, ws, cinema_id="C2")
+    kh.programs["C1"] = [kfilm("1")]
+    kh.programs["C2"] = [kfilm("1")]
+    lb.watchlists["U1"] = ["heat"]
+    await db.commit()
+    kh.calls.clear()
+
+    await cinema_program.run(db, kh, lb, action.id, force=True)
+    assert kh.calls == ["C1"]
+    kh.calls.clear()
+    await cinema_program.run(db, kh, lb, other.id)
+    assert kh.calls == ["C2"]  # C1 is cached from the test run; this turn covers both cinemas
+
+
 async def test_gone_is_silent_and_coming_back_is_announced_again(db, kh, lb):
     ws = await make_set(db)
     action = await add_cinema_action(db, ws)

@@ -55,8 +55,11 @@ whatever its state says, so the output can be seen on demand.
   - **Activity**: the activity of the selected types of the **last 7 days** is announced, oldest
     first (it is fetched if the cache does not reach back that far), instead of what is newer
     than the state; this includes users the action has not seen yet (no baseline).
-  - **Cinema program**: every current match of the turn is announced (watchlist, and watched
-    matches that qualify), with all its cinemas marked as new.
+  - **Cinema program**: every current match is announced (watchlist, and watched
+    matches that qualify), with all its cinemas marked as new. The turn of a test run covers
+    **only the cinema of the tested action** (not the whole Set, see
+    [Cinema program execution](#cinema-program-execution)), so a test shows what this action
+    alone finds.
 - A test run does not change what later runs announce: the state is moved as a normal run would
   move it (activity: to the newest activity), so what a test run announced is not announced
   again as new.
@@ -164,7 +167,8 @@ Configuration:
   that cinema has the option and the film qualifies for it. A film that turns up in several cinemas of the Set at the same time therefore produces
   **one** message listing all of them, whichever action runs first; the runs of the other actions
   find nothing new. Cinemas whose program cannot be read are left out of the turn (the run of their
-  own action reports the failure); nothing is concluded about them.
+  own action reports the failure); nothing is concluded about them. Exception: a
+  [test run](#test-run) covers only its own action (and so its own cinema).
 - **State**: per Set, Letterboxd user, film and **source** (`watchlist` or `watched`), the
   **cinemas the film was last announced for** (watchlist) or **last seen in** (watched, see
   below). Watchlist, in a turn, for each user and film, with *C* the cinemas that show it now and

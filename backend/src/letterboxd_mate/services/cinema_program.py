@@ -249,7 +249,8 @@ async def run(
     grace: timedelta = timedelta(0),
 ) -> int:
     """One run of a cinema program action. Returns the number of messages it produced. `force`
-    (a test run): announce every current match of the turn, whatever the state was. `grace`: how
+    (a test run): announce every current match, whatever the state was, and only look at this
+    action's own cinema instead of the whole Set. `grace`: how
     long a film may be missing from a cinema before it counts as gone."""
     action = await db.get(Action, action_id)
     if (
@@ -259,16 +260,22 @@ async def run(
         or not action.compare_with
     ):
         return 0
-    # The turn: this action and the enabled siblings that compare with anything.
-    actions = [
-        a
-        for a in await db.scalars(
-            select(Action)
-            .where(Action.set_id == action.set_id, Action.type == CINEMA_PROGRAM, Action.enabled)
-            .order_by(Action.created_at, Action.id)
-        )
-        if a.compare_with
-    ]
+    # The turn: this action and the enabled siblings that compare with anything. A test run
+    # looks at this action alone.
+    if force:
+        actions = [action]
+    else:
+        actions = [
+            a
+            for a in await db.scalars(
+                select(Action)
+                .where(
+                    Action.set_id == action.set_id, Action.type == CINEMA_PROGRAM, Action.enabled
+                )
+                .order_by(Action.created_at, Action.id)
+            )
+            if a.compare_with
+        ]
     users_of = {a.id: {u.id: u for u in await tracking.active_users(db, a)} for a in actions}
     users: dict[str, LetterboxdUser] = {}
     for found in users_of.values():
