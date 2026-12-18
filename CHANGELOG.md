@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Production deploy example (`docker/compose.yaml`): the Postgres data now lives in a bind mount at `docker/data/postgres` instead of the named volume `postgres`. Existing deployments keep their data by moving it into that folder (or by keeping the named volume in their own compose file).
+
 ### Fixed
 
 - Cinema program: a test run now only checks the cinema of the tested action instead of all cinemas of the Set. Scheduled runs still cover the whole Set.

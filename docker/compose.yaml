@@ -1,7 +1,7 @@
 # Production deployment: Postgres + API/SPA + background worker, all hardened.
 #
 #   cp docker/.env.example docker/.env     # then fill it in
-#   docker compose -f docker/compose.yml up -d
+#   docker compose -f docker/compose.yaml up -d
 #
 # The app listens on 127.0.0.1:8000 only; put a TLS-terminating reverse proxy in front of it and set
 # MATE_PUBLIC_URL to its https:// address. (Local development uses ../compose.yaml instead.)
@@ -51,7 +51,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in docker/.env}
       POSTGRES_DB: mate
     volumes:
-      - postgres:/var/lib/postgresql   # PG 18+ image layout: mount the parent dir
+      - ./postgres/data:/var/lib/postgresql   # bind mount (docker/data/postgres, created on first start); PG 18+ image layout: mount the parent dir
     tmpfs:
       - /tmp:size=64m,noexec,nosuid,nodev
       - /run/postgresql:size=1m,noexec,nosuid,nodev
@@ -103,6 +103,3 @@ networks:
   database:
     internal: true   # no route to the outside: the db can only be reached by app and worker
   internet:          # outbound access for app and worker (Letterboxd, Kinoheld, Telegram)
-
-volumes:
-  postgres:

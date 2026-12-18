@@ -43,7 +43,7 @@ another terminal. Admins see the worker's heartbeat and all tasks under *Admin â
 `mate worker --check` exits 0 if the worker is alive and 1 otherwise, which makes it the container
 health check of the worker (e.g. `HEALTHCHECK --start-period=60s CMD mate worker --check`, or the
 equivalent in your orchestrator). The image's built-in health check is the API's (`GET /api/health`, which
-also queries the database), so the worker container must override it; [docker/compose.yml](docker/compose.yml)
+also queries the database), so the worker container must override it; [docker/compose.yaml](docker/compose.yaml)
 sets both.
 
 ### Monitoring
@@ -111,13 +111,13 @@ All via `MATE_*` environment variables (a `backend/.env` file is read in develop
 
 letterboxd-mate is designed to run behind a TLS-terminating reverse proxy: set `MATE_PUBLIC_URL` to the
 `https://` address and, if needed, `MATE_FORWARDED_ALLOW_IPS` to the proxy's address. Start from the example
-files: [docker/compose.yml](docker/compose.yml) (Postgres, app and worker) and
+files: [docker/compose.yaml](docker/compose.yaml) (Postgres, app and worker) and
 [docker/.env.example](docker/.env.example).
 
 ```sh
 cp docker/.env.example docker/.env      # fill it in
-docker compose -f docker/compose.yml up -d
-docker compose -f docker/compose.yml exec app mate user create NAME --admin
+docker compose -f docker/compose.yaml up -d
+docker compose -f docker/compose.yaml exec app mate user create NAME --admin
 ```
 
 ## License
