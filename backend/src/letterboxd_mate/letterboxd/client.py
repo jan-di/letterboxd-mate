@@ -40,6 +40,7 @@ ACTIVITY_TYPES = (
     "WatchlistActivity",
     "FilmLikeActivity",
     "FilmRatingActivity",
+    "FilmWatchActivity",  # not announced; only triggers a new look at tracked lists
 )
 MAX_PAGES = 50  # guards against a cursor that never ends
 _USERNAME = re.compile(r"[A-Za-z0-9_]{2,15}")

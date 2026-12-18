@@ -107,17 +107,18 @@ async def _message(
     )
 
 
-async def _retrack_watched(
-    db: AsyncSession, set_id: uuid.UUID, user: LetterboxdUser, film_ids: set[str]
-) -> None:
-    """The user logged these films: every enabled track action of the set whose announced next
-    unwatched film for them is one of these is evaluated again right away, without waiting for
-    the hourly run (docs/spec/actions.md#next-unwatched-tracking)."""
+WATCH_KINDS = {"diary", "watch"}  # activity that means the user watched a film
+
+
+async def _retrack_watched(db: AsyncSession, user: LetterboxdUser, film_ids: set[str]) -> None:
+    """The user watched these films (diary entry or marked as watched): every enabled track
+    action, of any set, whose announced next unwatched film for them is one of these is
+    evaluated again right away, without waiting for the hourly run
+    (docs/spec/actions.md#next-unwatched-tracking)."""
     stmt = (
         select(Action)
         .join(ActionUserState, ActionUserState.action_id == Action.id)
         .where(
-            Action.set_id == set_id,
             Action.type.in_((TRACK_LIST, TRACK_DYNAMIC_LIST)),
             Action.enabled,
             Action.track_next_unwatched,
@@ -181,14 +182,14 @@ async def run(
                     db.add(state)
                     if not force:
                         continue
-                logged = {
+                watched = {
                     d.film.id
                     for _, _, d in await activity_cache.since(
-                        db, user.id, state.latest_activity_at, {"diary"}
+                        db, user.id, state.latest_activity_at, WATCH_KINDS
                     )
                 }
-                if logged:
-                    await _retrack_watched(db, action.set_id, user, logged)
+                if watched:
+                    await _retrack_watched(db, user, watched)
                 if kinds:
                     if force:
                         await activity_cache.backfill(db, client, user.id, TEST_WINDOW)

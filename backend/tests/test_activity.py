@@ -428,3 +428,43 @@ async def test_logging_the_tracked_next_unwatched_film_queues_the_track_run(db, 
 
     # the stale shared answer is gone: the run sees the change at once
     assert await tracking.run(db, lb, track.id) == 1
+
+
+async def test_marking_a_film_as_watched_also_queues_the_track_run(db, lb):
+    from letterboxd_mate.services import tracking
+
+    ws = await make_set(db)
+    track = await add_list_action(db, ws)
+    action = await add_activity_action(db, ws, types=())  # announces nothing
+    lb.activity["U1"] = []
+    await db.commit()
+    await tracking.run(db, lb, track.id)
+    await db.commit()
+    await run(db, lb, action)  # baseline
+
+    lb.watched["U1"] = {"a"}
+    lb.activity["U1"] = [{"type": "FilmWatchActivity", "whenCreated": at(1), "film": film("a")}]
+    await run(db, lb, action)
+    task = (await db.scalars(select(Task).where(Task.type.like("action.track%")))).one()
+    assert task.payload == {"action_id": str(track.id)}
+    assert await tracking.run(db, lb, track.id) == 1
+
+
+async def test_watching_a_film_retracks_the_actions_of_the_users_other_sets(db, lb):
+    from letterboxd_mate.services import tracking
+
+    ws_a = await make_set(db, "A")
+    ws_b = await make_set(db, "B")
+    track_b = await add_list_action(db, ws_b)  # only set B tracks the list
+    action = await add_activity_action(db, ws_a, types=())  # only set A has an Activity action
+    lb.activity["U1"] = []
+    await db.commit()
+    await tracking.run(db, lb, track_b.id)
+    await db.commit()
+    await run(db, lb, action)  # baseline
+
+    lb.watched["U1"] = {"a"}
+    lb.activity["U1"] = [diary(1, "a")]
+    await run(db, lb, action)
+    task = (await db.scalars(select(Task).where(Task.type.like("action.track%")))).one()
+    assert task.payload == {"action_id": str(track_b.id)}

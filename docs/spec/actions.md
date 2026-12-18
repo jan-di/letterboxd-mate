@@ -332,11 +332,13 @@ the chosen order.
   A message is produced when there is no state yet (the first run announces the current state for
   every user), or when the film **or the rank** differs from the state. The state is saved in
   the same transaction as the message, so a repeated run neither loses nor duplicates it.
-- **Watched film**: when an [Activity](#activity) run sees that a user logged a film (`diary`,
-  whatever the action's selected types) which is the film last announced as that user's next
-  unwatched film of a track action of the same Set, that action is evaluated again right away
-  (a task is queued, the shared answer for the user and source is discarded) instead of at the
-  next hourly run.
+- **Watched film**: when an [Activity](#activity) run sees that a user watched a film (a `diary`
+  entry or the film marked as watched, whatever the action's selected types) which is the film
+  last announced as that user's next unwatched film of a track action, that action is evaluated
+  again right away (a task is queued, the shared answer for the user and source is discarded)
+  instead of at the next hourly run. This applies to the track actions of **every Set** the user
+  is in, not only the Set of the Activity action that saw it; the user needs an enabled Activity
+  action in at least one Set for it to be noticed.
 - **Output**: one [`next_unwatched` message](channels.md#message-types) per changed user.
 - **Failure**: a Letterboxd user whose data cannot be read (not found, private) is skipped and
   logged; the other users are still handled. If Letterboxd is not reachable the run fails and is

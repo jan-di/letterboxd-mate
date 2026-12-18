@@ -113,7 +113,7 @@ Needed by the [Activity](actions.md#activity) action.
 
 - `GET /member/{id}/activity?where=OwnActivity&include=<types>` returns the member's own activity,
   **newest first**, paginated. The client fetches the types `DiaryEntryActivity`,
-  `ReviewActivity`, `WatchlistActivity`, `FilmLikeActivity` and `FilmRatingActivity` and reads, per
+  `ReviewActivity`, `WatchlistActivity`, `FilmLikeActivity`, `FilmRatingActivity` and `FilmWatchActivity` (a film marked as watched; not announced, it only triggers [Watched film](actions.md#next-unwatched-tracking) re-evaluation) and reads, per
   item: `type`, `whenCreated`, and depending on the type `diaryEntry`, `review` (log entries with
   `film`, `rating`, `like`, `diaryDetails.rewatch`, `review.text`/`containsSpoilers`,
   `tags2[].displayTag`) or `film` (+ `rating` for ratings). A film carries `directors[].name`.

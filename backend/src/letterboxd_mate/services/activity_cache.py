@@ -28,6 +28,9 @@ KINDS = {
     "WatchlistActivity": "watchlist",
     "FilmLikeActivity": "like",
     "FilmRatingActivity": "rating",
+    # Not one of the announceable types (services.actions.ACTIVITY_TYPES): a film marked as
+    # watched. Only used to notice watched films (services.activity._retrack_watched).
+    "FilmWatchActivity": "watch",
 }
 
 
