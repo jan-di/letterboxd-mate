@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-18
+
 ### Changed
 
 - Production deploy example (`docker/compose.yaml`): the Postgres data now lives in a bind mount at `docker/data/postgres` instead of the named volume `postgres`. Existing deployments keep their data by moving it into that folder (or by keeping the named volume in their own compose file).
